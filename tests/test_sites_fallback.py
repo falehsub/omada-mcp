@@ -13,6 +13,8 @@ for p in (str(TESTS.parent / "src"), str(TESTS)):
 
 from write_harness import make_write_env  # noqa: E402
 
+from omada_mcp.errors import OmadaError  # noqa: E402
+
 
 class SitesFallbackTests(unittest.TestCase):
     def test_list_sites_falls_back_to_current_user_privilege(self):
@@ -30,7 +32,7 @@ class SitesFallbackTests(unittest.TestCase):
             _server, client, ctrl, _ = make_write_env(tmp)
             ctrl.sites_list_unsupported = True
             ctrl.sites = []  # nothing to fall back to
-            with self.assertRaises(Exception):
+            with self.assertRaises(OmadaError):
                 client.list_sites()
 
 
