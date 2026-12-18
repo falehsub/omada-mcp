@@ -1178,9 +1178,18 @@ class OmadaClient:
         """All sites visible to the logged-in account."""
         sites: list[dict[str, Any]] = []
         for page in range(1, max_pages + 1):
-            result = self.api_result(
-                f"sites?currentPage={page}&currentPageSize={page_size}"
-            ) or {}
+            try:
+                result = self.api_result(
+                    f"sites?currentPage={page}&currentPageSize={page_size}"
+                ) or {}
+            except OmadaError as exc:
+                # Omada 6.4 removed the global ``GET sites`` list (-1600). The
+                # account's visible sites are still published by users/current.
+                if exc.code == -1600 and page == 1:
+                    fallback = self._sites_from_current_user()
+                    if fallback:
+                        return fallback
+                raise
             rows = result.get("data") if isinstance(result, dict) else result
             rows = rows or []
             sites.extend(rows)
@@ -1188,6 +1197,20 @@ class OmadaClient:
             if len(sites) >= int(total or 0) or not rows:
                 break
         return sites
+
+    def _sites_from_current_user(self) -> list[dict[str, Any]]:
+        """Site rows (``id``/``name``) from ``users/current`` ``privilege.sites``."""
+        try:
+            me = self.api_result("users/current") or {}
+        except OmadaError:
+            return []
+        priv = me.get("privilege") if isinstance(me, dict) else None
+        rows = priv.get("sites") if isinstance(priv, dict) else None
+        out: list[dict[str, Any]] = []
+        for row in rows or []:
+            if isinstance(row, dict) and row.get("key"):
+                out.append({"id": str(row["key"]), "name": row.get("name") or str(row["key"])})
+        return out
 
     def get_cached_sites(self, *, refresh: bool = False) -> list[dict[str, Any]]:
         """Return cached visible sites, fetching from ``GET sites`` on miss or refresh."""
