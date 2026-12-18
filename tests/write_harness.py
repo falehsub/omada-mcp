@@ -28,6 +28,7 @@ def make_write_config(
     management_cidrs: tuple[str, ...] = (),
     write_min_interval: float = 0.0,
     allow_cross_site: bool = False,
+    openapi: tuple[str, str] | None = None,
 ) -> Config:
     return Config(
         base_url=base_url,
@@ -37,6 +38,8 @@ def make_write_config(
         allow_cross_site=allow_cross_site,
         read_only=read_only,
         write_tools=write_tools,
+        openapi_client_id=openapi[0] if openapi else None,
+        openapi_client_secret=openapi[1] if openapi else None,
         snapshot_dir=Path(tmp_dir),
         snapshot_origin="OMADA_SNAPSHOT_DIR",
         write_min_interval=write_min_interval,
@@ -55,6 +58,7 @@ def make_write_env(
     management_cidrs: tuple[str, ...] = (),
     write_min_interval: float = 0.0,
     controller_url: str = "https://192.168.10.10:8043",
+    openapi: tuple[str, str] | None = None,
 ):
     ctrl = MockController(role=role)
     cfg = make_write_config(
@@ -64,6 +68,7 @@ def make_write_env(
         write_tools=write_tools,
         management_cidrs=management_cidrs,
         write_min_interval=write_min_interval,
+        openapi=openapi,
     )
     now = [100.0]
     sleeps = []

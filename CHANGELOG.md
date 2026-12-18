@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-18
+
+Open API client-credentials support so `update_switch_port` works on controllers whose Web API rejects every port PATCH (**399 passing tests**, zero runtime dependencies).
+
+### Added
+
+- **Open API client (`OMADA_OPENAPI_CLIENT_ID` / `OMADA_OPENAPI_CLIENT_SECRET`):** optional Client Mode credentials; tokens are fetched with `grant_type=client_credentials`, cached until 60 s before expiry and refreshed once on `-44112`. Set both or neither; the secret is masked in config output and never logged.
+- **`update_switch_port` Open API route:** when credentials are set the write goes to `PATCH /openapi/v1/{omadacId}/sites/{siteId}/switches/{mac}/ports/{n}` through the existing gate, snapshot, audit and read-back path. Verified live on ES220GMP firmware 6.3.2 (six port renames, read-back clean).
+- **`--doctor` phase `openapi`:** confirms the credentials issue a token without writing.
+- Error catalog entries for `-44106` (client credentials rejected) and `-44112` (token expired).
+
+### Fixed
+
+- **Misleading `-1001` on switch port PATCH:** the message claimed a missing `lanNetworkIpv6Config` field. On `switches/{mac}/ports/{n}` it now explains that the Web API route is rejected on some Omada 6.x builds and points at the Open API credentials.
+
 ## [2.5.6] - 2026-12-18
 
 ### Fixed

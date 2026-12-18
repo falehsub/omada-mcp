@@ -43,6 +43,10 @@ _SECRET_FIELD_NAMES = frozenset({
     "secret",
     "tlsKey",
     "encKey",
+    "client_secret",
+    "clientSecret",
+    "accessToken",
+    "openapi_client_secret",
 })
 
 
@@ -303,6 +307,23 @@ ERROR_CATALOG: dict[int, dict[str, Any]] = {
         "ambiguous": False,
         "causes": ["Calling /openapi/* endpoints without Platform Integration configured."],
     },
+    -44106: {
+        "title": "Open API client credentials rejected",
+        "meaning": "The Open API client id or secret is invalid for this controller.",
+        "fix": ("Check OMADA_OPENAPI_CLIENT_ID / OMADA_OPENAPI_CLIENT_SECRET. The app must be in "
+                "Client Mode (Settings > Platform Integration > Open API) and the secret is shown "
+                "only once; regenerate it if lost."),
+        "ambiguous": False,
+        "causes": ["Wrong or deleted app.", "App created in Authorization Code Mode.",
+                   "Credentials copied from a different controller."],
+    },
+    -44112: {
+        "title": "Open API access token expired",
+        "meaning": "The Open API access token has expired.",
+        "fix": "omada-mcp refreshes the token and retries once automatically.",
+        "ambiguous": False,
+        "causes": ["Token older than its expiresIn window."],
+    },
 }
 
 ERROR_HINTS: dict[int, str] = {code: entry["meaning"] for code, entry in ERROR_CATALOG.items()}
@@ -336,6 +357,11 @@ def _endpoint_context(code: int, endpoint: str | None, method: str | None) -> st
     if code == -1001 and "lan/networks" in ep and meth == "PATCH":
         return ("PATCHing a LAN network requires the complete object from setting/lan/networks/"
                 "interface with lanNetworkIpv6Config={'proto': 'none', 'enable': 0} present.")
+    if code == -1001 and meth == "PATCH" and "/switches/" in ep and "/ports/" in ep:
+        return ("Some controllers (seen on Omada 6.x with ES220GMP firmware 6.3.x) reject every "
+                "Web API PATCH on switches/{mac}/ports/{n} with -1001 regardless of body. Set "
+                "OMADA_OPENAPI_CLIENT_ID and OMADA_OPENAPI_CLIENT_SECRET (Client Mode app) so "
+                "update_switch_port uses the Open API route instead.")
     if code == -1001 and "ssids" in ep and meth == "PATCH":
         return ("PATCHing an SSID requires the full SSID object (not a sparse diff); start from "
                 "the GET setting/wlans/{wlanId}/ssids record minus server metadata fields.")
@@ -362,7 +388,7 @@ def describe_error(
     if num == -30109 and endpoint and "login" in endpoint.lower():
         hint: str | None = ("Invalid username or password (or account temporarily locked after "
                                "repeated failures).")
-    elif context and num == -1600:
+    elif context and num in (-1600, -1001):
         hint = context
     else:
         hint = ERROR_HINTS.get(num)

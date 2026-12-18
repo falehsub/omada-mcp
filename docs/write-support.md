@@ -451,6 +451,9 @@ Section 1's invariants:
   `dryRun=true`, and dispatches the resource-specific verified write/delete path + read-back
   diff check on `dryRun=false`.
 - **Switch port, PoE cycling & port profiles (`update_switch_port`, `cycle_poe_port`, `upsert_port_profile`, `delete_port_profile`)**:
+  - `update_switch_port` uses the Open API route (`PATCH /openapi/v1/{omadacId}/sites/{siteId}/switches/{mac}/ports/{n}`,
+    `Authorization: AccessToken=<token>`) when `OMADA_OPENAPI_CLIENT_ID`/`OMADA_OPENAPI_CLIENT_SECRET` are set; otherwise the Web API route.
+    Verified live: ES220GMP fw 6.3.2 rejects every Web API port PATCH with `-1001`. Preview, confirm token, snapshot and read-back are unchanged.
   - Detects switch uplink ports (preferring `upperPort.port` over upstream `upLinkPort` from
     `topology-v2`), LAG group members (`lags`), and controller-hosting ports (`carriesController`).
   - Fail-closed anti-stranding rejects disabling, reassigning profiles/VLANs, or power-cycling
