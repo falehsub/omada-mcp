@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [2.6.0] - 2026-12-18
 
-Open API client-credentials support so `update_switch_port` works on controllers whose Web API rejects every port PATCH (**394 passing tests**, zero runtime dependencies).
+Open API client-credentials support so `update_switch_port` works on controllers whose Web API rejects every port PATCH (**396 passing tests**, zero runtime dependencies).
 
 ### Added
 
@@ -20,6 +20,12 @@ Open API client-credentials support so `update_switch_port` works on controllers
 ### Fixed
 
 - **Misleading `-1001` on switch port PATCH:** the message claimed a missing `lanNetworkIpv6Config` field. On `switches/{mac}/ports/{n}` it now explains that the Web API route is rejected on some Omada 6.x builds and points at the Open API credentials.
+
+## [2.5.6] - 2026-12-18
+
+### Fixed
+
+- **Omada Network Application 6.4.0.53 compatibility:** 6.4 removed the global `GET sites` list (`-1600 Unsupported request path`), which broke authentication and every tool. `list_sites` now falls back to `users/current` `privilege.sites` on `-1600`. Verified live against 6.4.0.53 (site `Home` resolved, 6 devices read). Site-scoped endpoints are unaffected.
 
 ## [2.5.5] - 2026-11-20
 

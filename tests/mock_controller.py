@@ -108,6 +108,7 @@ class MockController:
         self.cookie_name = cookie_name
         self.acl_disable = acl_disable
 
+        self.sites_list_unsupported = False  # Omada 6.4: GET sites -> -1600
         self.sites: list[dict[str, Any]] = [
             {
                 "id": MOCK_SITE_ID,
@@ -740,9 +741,14 @@ class MockController:
         params = urllib.parse.parse_qs(query)
 
         if ep == "users/current" and method == "GET":
-            return self._ok({"name": self.username, "role": {"name": self.role}, "privilege": self.role})
+            priv: Any = self.role
+            if self.sites_list_unsupported:
+                priv = {"all": True, "sites": [{"name": s["name"], "key": s["id"]} for s in self.sites]}
+            return self._ok({"name": self.username, "role": {"name": self.role}, "privilege": priv})
 
         if ep == "sites" and method == "GET":
+            if self.sites_list_unsupported:
+                return self._err(-1600, "Unsupported request path.")
             return self._ok({"data": self.sites, "totalRows": len(self.sites)})
 
         m_site = re.fullmatch(r"sites/([^/]+)", ep)
