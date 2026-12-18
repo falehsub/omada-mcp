@@ -981,12 +981,21 @@ class OmadaClient:
     def openapi_api(self, endpoint: str, method: str = "PATCH",
                     data: dict[str, Any] | None = None, *, _retry: bool = True) -> dict[str, Any]:
         """Call ``/openapi/v1/{omadacId}/{endpoint}`` with a client-credentials token."""
+        method_upper = method.upper()
+        if method_upper != "GET" and getattr(self._write_scope, "preview", False):
+            raise OmadaError("controller mutation refused during dry run")
         self.authenticate(resolve_site=False)
+        if method_upper != "GET":
+            self._require_confirmed_scope()
+            with self._lock:
+                if self._cache is not None:
+                    self._cache.clear()
+                self._negative_cache.clear()
         token = self._openapi_token()
         url = f"{self.config.base_url}/openapi/v1/{self.controller_id}/{endpoint.lstrip('/')}"
         headers = {"Authorization": f"AccessToken={token}", "Content-Type": "application/json"}
         body = json.dumps(data).encode() if data is not None else None
-        status, raw = self._raw(method.upper(), url, headers=headers, data=body)
+        status, raw = self._raw(method_upper, url, headers=headers, data=body)
         payload = self._decode(raw)
         if not payload:
             raise OmadaError(f"non-JSON Open API response (HTTP {status}) from {endpoint}",

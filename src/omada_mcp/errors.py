@@ -43,6 +43,10 @@ _SECRET_FIELD_NAMES = frozenset({
     "secret",
     "tlsKey",
     "encKey",
+    "client_secret",
+    "clientSecret",
+    "accessToken",
+    "openapi_client_secret",
 })
 
 

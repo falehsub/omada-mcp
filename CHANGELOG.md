@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [2.6.0] - 2026-12-18
 
-Open API client-credentials support so `update_switch_port` works on controllers whose Web API rejects every port PATCH (**396 passing tests**, zero runtime dependencies).
+Open API client-credentials support so `update_switch_port` works on controllers whose Web API rejects every port PATCH (**399 passing tests**, zero runtime dependencies).
 
 ### Added
 

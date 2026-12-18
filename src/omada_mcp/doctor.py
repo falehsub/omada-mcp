@@ -40,6 +40,7 @@ _SHARE_SAFE_PHASES = {
     "site": ("Site discovery", "Check site visibility and pin the intended site if needed."),
     "tools": ("Read tool checks", "Run --doctor locally for the affected endpoint and controller error."),
     "write": ("Write safeguards", "Check the write allowlist and dedicated controller account role locally."),
+    "openapi": ("Open API credentials", "Check OMADA_OPENAPI_CLIENT_ID and OMADA_OPENAPI_CLIENT_SECRET locally."),
 }
 _SHARE_SAFE_STATUS = {PASS: "passed", WARN: "reported a warning", FAIL: "failed"}
 _FIRMWARE_VERSION = re.compile(r"[1-9](?:\.[0-9]{1,5}){2,4}")
