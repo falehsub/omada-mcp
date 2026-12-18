@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.5.6] - 2026-12-18
+
+### Fixed
+
+- **Omada Network Application 6.4.0.53 compatibility:** 6.4 removed the global `GET sites` list (`-1600 Unsupported request path`), which broke authentication and every tool. `list_sites` now falls back to `users/current` `privilege.sites` on `-1600`. Verified live against 6.4.0.53 (site `Home` resolved, 6 devices read). Site-scoped endpoints are unaffected.
+
 ## [2.5.5] - 2026-11-20
 
 AP radio configured channel widths now override stale telemetry, pinned `freq` handling is hardened with read-back verification, and RF survey resume/description messaging is polished (**386 passing tests**, **55 read-only + 80 opt-in write = 135 tools**, zero runtime dependencies).
