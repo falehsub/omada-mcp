@@ -173,7 +173,8 @@ Generated directly from `omada_mcp.tools.TOOLS` (**135 total**: **55 read-only**
 | `OMADA_BASE_URL` | yes | no | Omada controller web UI root URL (https://<host>:8043 or http://<host>:8088) |
 | `OMADA_USERNAME` | yes | no | Dedicated local controller username (Viewer for read-only, Admin for opt-in writes) |
 | `OMADA_PASSWORD` | yes | yes | Password for the local Omada controller account |
-| `OMADA_OPENAPI_CLIENT_SECRET` | no | yes | Optional Open API client secret (Client Mode app); enables Open API writes for switch ports |
+| `OMADA_OPENAPI_API_KEY` | no | yes | Optional Omada 6.4+ Open API static API key (AK-...); recommended over Client Mode for Open API sites, switch port, and AP radio routes |
+| `OMADA_OPENAPI_CLIENT_SECRET` | no | yes | Optional Open API client secret (Client Mode credential); enables Open API routes when OMADA_OPENAPI_API_KEY is unset |
 | `OMADA_OPENAPI_CLIENT_ID` | no | no | Optional Open API client id (set together with the secret) |
 | `OMADA_SITE_NAME` | no | no | Optional default Omada site display name (pins site unless OMADA_ALLOW_CROSS_SITE=true) |
 | `OMADA_SITE_ID` | no | no | Optional default Omada site hex ID (alternative to OMADA_SITE_NAME) |

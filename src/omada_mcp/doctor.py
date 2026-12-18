@@ -40,7 +40,7 @@ _SHARE_SAFE_PHASES = {
     "site": ("Site discovery", "Check site visibility and pin the intended site if needed."),
     "tools": ("Read tool checks", "Run --doctor locally for the affected endpoint and controller error."),
     "write": ("Write safeguards", "Check the write allowlist and dedicated controller account role locally."),
-    "openapi": ("Open API credentials", "Check OMADA_OPENAPI_CLIENT_ID and OMADA_OPENAPI_CLIENT_SECRET locally."),
+    "openapi": ("Open API credentials", "Check OMADA_OPENAPI_API_KEY or OMADA_OPENAPI_CLIENT_ID/SECRET locally."),
 }
 _SHARE_SAFE_STATUS = {PASS: "passed", WARN: "reported a warning", FAIL: "failed"}
 _FIRMWARE_VERSION = re.compile(r"[1-9](?:\.[0-9]{1,5}){2,4}")
@@ -342,15 +342,21 @@ def _phase_tools(client: OmadaClient, config: Config, report: Report) -> bool:
 
 
 def _phase_openapi(client: OmadaClient, config: Config, report: Report) -> None:
-    """Verify optional Open API client credentials by fetching a token (no write)."""
-    if not client.openapi_configured():
+    """Verify optional Open API credentials (API Key or Client Mode) without writing."""
+    mode = client.openapi_auth_mode()
+    if mode is None:
         return
     try:
-        client._openapi_token(force=True)
+        if mode == "api_key":
+            client.openapi_api_result("sites?page=1&pageSize=1", method="GET")
+            detail = "Open API static API key accepted (GET sites OK)"
+        else:
+            client._openapi_token(force=True)
+            detail = "Open API client-credentials token issued"
     except OmadaError as exc:
         report.add(PhaseResult("openapi", WARN, exc.message, exc.hint))
         return
-    report.add(PhaseResult("openapi", PASS, "Open API client-credentials token issued"))
+    report.add(PhaseResult("openapi", PASS, detail))
 
 
 def _phase_write(client: OmadaClient, config: Config, report: Report) -> None:

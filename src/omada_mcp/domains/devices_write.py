@@ -257,6 +257,28 @@ def _parse_freq_mhz(value: Any) -> int | None:
     return parsed if parsed >= 0 else None
 
 
+# ApRadioSetting properties documented in Omada Software Controller 6.4.0 Open API
+# PATCH /openapi/v1/{omadacId}/sites/{siteId}/aps/{apMac}/radio-config
+# Source: https://omada-northbound-docs.tplinkcloud.com/api/documents/by-doc/doc_oc_software_network_6.4.0/openapi-bundle.json
+_OPENAPI_AP_RADIO_KEYS = frozenset({
+    "radioEnable", "channelRange", "channelWidth", "channel", "txPower", "txPowerLevel",
+    "channelLimitEnable", "freq", "wirelessMode", "autoSwitchOffWifi",
+    "autoSwitchOffWifiInterval", "rrmType", "interTimeStamp",
+})
+
+
+def _openapi_ap_radio_body(put_body: Mapping[str, Any]) -> dict[str, Any]:
+    """Filter per-band radio objects to documented 6.4.0 Open API ApRadioSetting fields."""
+    out: dict[str, Any] = {}
+    for band_key, band_val in put_body.items():
+        if isinstance(band_val, Mapping):
+            out[band_key] = {
+                k: v for k, v in band_val.items()
+                if k in _OPENAPI_AP_RADIO_KEYS and v is not None
+            }
+    return out
+
+
 def update_ap_radio(
     client: OmadaClient,
     deviceMac: str,
@@ -396,7 +418,14 @@ def update_ap_radio(
             rollback=rollback,
         )
 
-    endpoint = f"sites/{site.site_id}/eaps/{dev_mac}/config/radios"
+    use_openapi = client.openapi_configured()
+    endpoint = (
+        f"sites/{site.site_id}/aps/{dev_mac}/radio-config"
+        if use_openapi
+        else f"sites/{site.site_id}/eaps/{dev_mac}/config/radios"
+    )
+    write_method = "PATCH" if use_openapi else "PUT"
+    write_body = _openapi_ap_radio_body(put_body) if use_openapi else put_body
 
     def _read_back() -> dict[str, Any]:
         now = _fetch_ap()
@@ -438,12 +467,13 @@ def update_ap_radio(
     def _reauth_prepare() -> tuple[bool, dict[str, Any] | None, Any]:
         live = _read_back()
         ok, _ = _verify(before_view, live)
-        return ok, put_body, live
+        return ok, write_body, live
 
     write_res = client.write(
         endpoint,
-        method="PUT",
-        data=put_body,
+        method=write_method,
+        data=write_body,
+        openapi=use_openapi,
         tool_name="update_ap_radio",
         target=target_id,
         before=before_view,

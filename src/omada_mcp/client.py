@@ -173,6 +173,9 @@ class OmadaClient:
         self._write_scope = threading.local()
         self.client_cursors = CursorStore(clock=clock)
         self._site_list_cache: list[dict[str, Any]] | None = None
+        self._current_user_cache: dict[str, Any] | None = None
+        self._webapi_sites_unsupported = False
+        self._controller_ver: str = ""
         self.token: str | None = None
         self.controller_id: str | None = None
         self.site: SiteInfo | None = None
@@ -443,7 +446,9 @@ class OmadaClient:
                 )
             self.token = token
             self.controller_id = controller_id
+            self._controller_ver = str(info.get("controllerVer") or "")
             self._site_list_cache = None
+            self._current_user_cache = None
             cookie_name = self.session_cookie_name()
             family = classify_controller_family(info, session_cookie=cookie_name)
             self._log(
@@ -453,6 +458,9 @@ class OmadaClient:
 
             user = self.api("users/current", require_auth=False)
             user_result = user.get("result") or {}
+            self._current_user_cache = (
+                copy.deepcopy(user_result) if isinstance(user_result, dict) else None
+            )
             privilege, site_scope = _describe_privilege(user_result)
 
             if resolve_site:
@@ -604,11 +612,15 @@ class OmadaClient:
                             _burst=_burst)
 
         if code == -1600 and method_upper == "GET" and _burst < _MAX_BURST_RETRIES:
-            self._adaptive_min_interval = max(self._adaptive_min_interval, 0.25)
             self._log(f"-1600 from {endpoint}; pacing {BURST_BACKOFF_SECONDS}s and retrying once")
             self._sleep(BURST_BACKOFF_SECONDS)
-            return self.api(endpoint, method_upper, data, require_auth=False, _retry=_retry,
-                            _burst=_burst + 1)
+            retried = self.api(endpoint, method_upper, data, require_auth=False, _retry=_retry,
+                               _burst=_burst + 1)
+            # Only step up adaptive pacing when the retry succeeds (proving burst
+            # rate-limiting rather than an unsupported endpoint path like 6.4 GET sites).
+            if retried.get("errorCode") in (0, None):
+                self._adaptive_min_interval = max(self._adaptive_min_interval, 0.25)
+            return retried
 
         payload["_httpStatus"] = status
         if use_cache and method_upper == "GET" and data is None:
@@ -933,18 +945,28 @@ class OmadaClient:
                 return False, f"field {key!r} expected {expected!r}, got {actual!r}"
         return True, None
 
-    # -- Open API (client-credentials) ---------------------------------------
+    # -- Open API (Static API Key 6.4+ & OAuth2 client-credentials) ----------
+    # Source: https://omada-northbound-docs.tplinkcloud.com/guides/organization-level-access-guide
+
+    def openapi_auth_mode(self) -> str | None:
+        """Return ``'api_key'`` (6.4+ static AK- key), ``'client_credentials'``, or ``None``."""
+        if self.config.openapi_api_key:
+            return "api_key"
+        if self.config.openapi_client_id and self.config.openapi_client_secret:
+            return "client_credentials"
+        return None
 
     def openapi_configured(self) -> bool:
-        return bool(self.config.openapi_client_id and self.config.openapi_client_secret)
+        return self.openapi_auth_mode() is not None
 
     def _openapi_token(self, *, force: bool = False) -> str:
-        """Return a cached Open API access token, fetching a new one when near expiry."""
-        if not self.openapi_configured():
+        """Return a cached Open API client-credentials token, refreshing near expiry."""
+        if not (self.config.openapi_client_id and self.config.openapi_client_secret):
             raise OmadaError(
                 "Open API credentials are not configured",
-                hint=("create a Client Mode app in Settings > Platform Integration > Open API, then "
-                      "set OMADA_OPENAPI_CLIENT_ID and OMADA_OPENAPI_CLIENT_SECRET"),
+                hint=("create an API Key (Omada 6.4+, OMADA_OPENAPI_API_KEY) or Client Mode "
+                      "credential (OMADA_OPENAPI_CLIENT_ID / OMADA_OPENAPI_CLIENT_SECRET) in "
+                      "Settings > Platform Integration > Open API"),
             )
         with self._lock:
             cached = getattr(self, "_openapi_cache", None)
@@ -970,30 +992,52 @@ class OmadaClient:
                     describe_error(code, str(payload.get("msg") or f"HTTP {status}"),
                                    endpoint="openapi/authorize/token", method="POST"),
                     code=code,
-                    hint=("check OMADA_OPENAPI_CLIENT_ID / OMADA_OPENAPI_CLIENT_SECRET; the app "
-                          "must be in Client Mode and the secret is shown only once"),
+                    hint=("check OMADA_OPENAPI_CLIENT_ID / OMADA_OPENAPI_CLIENT_SECRET; the "
+                          "credential must be in Client Mode and the secret is shown only once"),
                     endpoint="openapi/authorize/token",
                 )
             ttl = float(result.get("expiresIn") or 7200)
             self._openapi_cache = (str(token), self._clock() + ttl)
             return str(token)
 
-    def openapi_api(self, endpoint: str, method: str = "PATCH",
-                    data: dict[str, Any] | None = None, *, _retry: bool = True) -> dict[str, Any]:
-        """Call ``/openapi/v1/{omadacId}/{endpoint}`` with a client-credentials token."""
+    def openapi_api(
+        self,
+        endpoint: str,
+        method: str = "PATCH",
+        data: dict[str, Any] | None = None,
+        *,
+        api_version: str = "v1",
+        _retry: bool = True,
+        _burst: int = 0,
+    ) -> dict[str, Any]:
+        """Call ``/openapi/{api_version}/{omadacId}/{endpoint}`` via API Key or client-credentials."""
         method_upper = method.upper()
         if method_upper != "GET" and getattr(self._write_scope, "preview", False):
             raise OmadaError("controller mutation refused during dry run")
-        self.authenticate(resolve_site=False)
+        mode = self.openapi_auth_mode()
+        if mode is None:
+            raise OmadaError(
+                "Open API credentials are not configured",
+                hint=("create an API Key (Omada 6.4+, OMADA_OPENAPI_API_KEY) or Client Mode "
+                      "credential (OMADA_OPENAPI_CLIENT_ID / OMADA_OPENAPI_CLIENT_SECRET) in "
+                      "Settings > Platform Integration > Open API"),
+                endpoint=endpoint,
+            )
+        if not self.controller_id:
+            self.authenticate(resolve_site=False)
         if method_upper != "GET":
             self._require_confirmed_scope()
             with self._lock:
                 if self._cache is not None:
                     self._cache.clear()
                 self._negative_cache.clear()
-        token = self._openapi_token()
-        url = f"{self.config.base_url}/openapi/v1/{self.controller_id}/{endpoint.lstrip('/')}"
-        headers = {"Authorization": f"AccessToken={token}", "Content-Type": "application/json"}
+        if mode == "api_key":
+            auth_header = f"Bearer {self.config.openapi_api_key}"
+        else:
+            auth_header = f"AccessToken={self._openapi_token()}"
+        url = (f"{self.config.base_url}/openapi/{api_version}/"
+               f"{self.controller_id}/{endpoint.lstrip('/')}")
+        headers = {"Authorization": auth_header, "Content-Type": "application/json"}
         body = json.dumps(data).encode() if data is not None else None
         status, raw = self._raw(method_upper, url, headers=headers, data=body)
         payload = self._decode(raw)
@@ -1001,11 +1045,48 @@ class OmadaClient:
             raise OmadaError(f"non-JSON Open API response (HTTP {status}) from {endpoint}",
                              hint="the controller may not expose this Open API route",
                              endpoint=endpoint)
-        if payload.get("errorCode") in (-44112, -44111) and _retry:
+        code = payload.get("errorCode")
+        # Access Guide §4.2: -44112 = access token expired, -44113 = access token invalid.
+        if mode == "client_credentials" and code in (-44112, -44113) and _retry:
             self._openapi_token(force=True)
-            return self.openapi_api(endpoint, method, data, _retry=False)
+            return self.openapi_api(
+                endpoint, method_upper, data, api_version=api_version,
+                _retry=False, _burst=_burst,
+            )
+        # Access Guide §3.5/§4.2: -7132 = Open API rate limit; retry GET once, never blind-retry writes.
+        if code == -7132 and method_upper == "GET" and _burst < _MAX_BURST_RETRIES:
+            self._log(f"-7132 rate-limit from openapi/{api_version}/{endpoint}; "
+                      f"pacing {BURST_BACKOFF_SECONDS}s and retrying once")
+            self._sleep(BURST_BACKOFF_SECONDS)
+            retried = self.openapi_api(
+                endpoint, method_upper, data, api_version=api_version,
+                _retry=_retry, _burst=_burst + 1,
+            )
+            if retried.get("errorCode") in (0, None):
+                self._adaptive_min_interval = max(self._adaptive_min_interval, 0.25)
+            return retried
         payload["_httpStatus"] = status
         return payload
+
+    def openapi_api_result(
+        self,
+        endpoint: str,
+        method: str = "GET",
+        data: dict[str, Any] | None = None,
+        *,
+        api_version: str = "v1",
+    ) -> Any:
+        """Like :meth:`openapi_api` but raises :class:`OmadaError` on a non-zero ``errorCode``."""
+        payload = self.openapi_api(endpoint, method, data, api_version=api_version)
+        code = payload.get("errorCode")
+        if code not in (0, None):
+            raise OmadaError(
+                describe_error(code, str(payload.get("msg") or ""),
+                               endpoint=f"openapi/{api_version}/{endpoint}", method=method),
+                code=code,
+                endpoint=f"openapi/{api_version}/{endpoint}",
+            )
+        return payload.get("result")
 
     def _require_write_allowed(self, tool_name: str | None, endpoint: str) -> None:
         if self.config.read_only:
@@ -1254,8 +1335,58 @@ class OmadaClient:
 
     # -- discovery ------------------------------------------------------------
 
+    def _controller_ver_at_least(self, major: int, minor: int) -> bool:
+        match = re.match(r"^(\d+)\.(\d+)", (self._controller_ver or "").strip())
+        if not match:
+            return False
+        return (int(match.group(1)), int(match.group(2))) >= (major, minor)
+
+    def _sites_from_openapi(self, page_size: int = 50, max_pages: int = 5) -> list[dict[str, Any]]:
+        """Site rows from ``GET /openapi/v1/{omadacId}/sites`` (Omada 6.4+ native list)."""
+        if not self.openapi_configured():
+            return []
+        sites: list[dict[str, Any]] = []
+        try:
+            for page in range(1, max_pages + 1):
+                result = self.openapi_api_result(
+                    f"sites?page={page}&pageSize={page_size}", method="GET"
+                ) or {}
+                rows = result.get("data") if isinstance(result, dict) else result
+                if not isinstance(rows, list) or not rows:
+                    break
+                for row in rows:
+                    if not isinstance(row, dict):
+                        continue
+                    sid = row.get("siteId") or row.get("id")
+                    if not sid:
+                        continue
+                    normalized = dict(row)
+                    normalized["id"] = str(sid)
+                    normalized["name"] = str(row.get("name") or sid)
+                    sites.append(normalized)
+                total = result.get("totalRows", len(sites)) if isinstance(result, dict) else len(sites)
+                if len(sites) >= int(total or 0):
+                    break
+        except OmadaError:
+            return []
+        return sites
+
     def list_sites(self, page_size: int = 50, max_pages: int = 5) -> list[dict[str, Any]]:
         """All sites visible to the logged-in account."""
+        if not self.token or not self.controller_id:
+            self.authenticate(resolve_site=False)
+        # Omada 6.4 removed Web API GET sites (-1600); avoid the 0.8s retry stall when
+        # Open API credentials are configured on 6.4+ or once Web API GET sites failed.
+        if self.openapi_configured() and (
+            self._webapi_sites_unsupported or self._controller_ver_at_least(6, 4)
+        ):
+            oa_sites = self._sites_from_openapi(page_size=page_size, max_pages=max_pages)
+            if oa_sites:
+                return oa_sites
+        if self._webapi_sites_unsupported:
+            fallback = self._sites_from_current_user()
+            if fallback:
+                return fallback
         sites: list[dict[str, Any]] = []
         for page in range(1, max_pages + 1):
             try:
@@ -1263,9 +1394,13 @@ class OmadaClient:
                     f"sites?currentPage={page}&currentPageSize={page_size}"
                 ) or {}
             except OmadaError as exc:
-                # Omada 6.4 removed the global ``GET sites`` list (-1600). The
-                # account's visible sites are still published by users/current.
+                # Omada 6.4 removed the global ``GET sites`` list (-1600). Try Open API
+                # sites first when configured, then users/current privilege.sites.
                 if exc.code == -1600 and page == 1:
+                    self._webapi_sites_unsupported = True
+                    fallback = self._sites_from_openapi(page_size=page_size, max_pages=max_pages)
+                    if fallback:
+                        return fallback
                     fallback = self._sites_from_current_user()
                     if fallback:
                         return fallback
@@ -1280,16 +1415,23 @@ class OmadaClient:
 
     def _sites_from_current_user(self) -> list[dict[str, Any]]:
         """Site rows (``id``/``name``) from ``users/current`` ``privilege.sites``."""
-        try:
-            me = self.api_result("users/current") or {}
-        except OmadaError:
-            return []
+        if self._auth_in_progress and self._current_user_cache is not None:
+            me: Any = self._current_user_cache
+        else:
+            try:
+                me = self.api_result("users/current") or {}
+            except OmadaError:
+                return []
+            if isinstance(me, dict):
+                self._current_user_cache = copy.deepcopy(me)
         priv = me.get("privilege") if isinstance(me, dict) else None
         rows = priv.get("sites") if isinstance(priv, dict) else None
+        if not isinstance(rows, list):
+            return []
         out: list[dict[str, Any]] = []
-        for row in rows or []:
+        for row in rows:
             if isinstance(row, dict) and row.get("key"):
-                out.append({"id": str(row["key"]), "name": row.get("name") or str(row["key"])})
+                out.append({"id": str(row["key"]), "name": str(row.get("name") or row["key"])})
         return out
 
     def get_cached_sites(self, *, refresh: bool = False) -> list[dict[str, Any]]:

@@ -65,12 +65,25 @@ def _switch_port_summary(port_obj: Mapping[str, Any], info_obj: Mapping[str, Any
     return summary
 
 
-# Flat body accepted by PATCH /openapi/v1/{omadacId}/sites/{siteId}/switches/{mac}/ports/{n}
-# (verified live on ES220GMP fw 6.3.2); the Web API route rejects every body there.
+# Base keys backfilled from raw_port for PATCH /openapi/v1/{omadacId}/sites/{siteId}/switches/{mac}/ports/{n}
+# (verified live on ES220GMP fw 6.3.2; Web API rejects every body there).
 _OPENAPI_PORT_KEYS = frozenset({
     "name", "profileId", "profileOverrideEnable", "profileVlanOverrideEnable", "operation",
     "nativeNetworkId", "networkTagsSetting", "tagIds", "dot1pPriority", "trustMode",
     "linkSpeed", "duplex",
+})
+
+# Full set of PATCH switch-port properties documented in Omada Software Controller 6.4.0 Open API
+# Source: https://omada-northbound-docs.tplinkcloud.com/api/documents/by-doc/doc_oc_software_network_6.4.0/openapi-bundle.json
+_OPENAPI_PORT_DOCUMENTED_KEYS = _OPENAPI_PORT_KEYS | frozenset({
+    "disable", "poe", "tagNetworkIds", "untagNetworkIds", "portIsolationEnable",
+    "lldpMedEnable", "topoNotifyEnable", "spanningTreeEnable", "spanningTreeSetting",
+    "bandWidthCtrlType", "bandCtrl", "stormCtrl", "flowControlEnable", "eeeEnable",
+    "fastLeaveEnable", "igmpSnoopingEnable", "igmpFastLeaveEnable", "mldFastLeaveEnable",
+    "loopbackDetectEnable", "loopbackDetectVlanBasedEnable", "dot1x",
+    "voiceNetworkEnable", "voiceNetworkId", "voiceDscpEnable", "voiceDscp",
+    "portAlertEnable", "fecMode", "fecLinkPeerApplyEnable", "dhcpL2RelaySettings",
+    "qosQueueEnable", "queueId", "mirroredPorts", "mirroredLags", "lagSetting", "lagDelete",
 })
 
 
@@ -119,10 +132,11 @@ def _build_switch_port_patch(
     if legacy_disable is not None:
         body["disable"] = bool(legacy_disable)
     if base_port.get("nativeNetworkId") is not None or native_network_id is not None:
+        # Official 6.4.0 schema: Use "none" for no native network.
         body["nativeNetworkId"] = (
             str(base_port.get("nativeNetworkId") or "")
             if native_network_id is None
-            else (str(native_network_id) if native_network_id else None)
+            else (str(native_network_id) if native_network_id else "none")
         )
     vlan_custom = (
         tagged_network_ids is not None
@@ -130,6 +144,8 @@ def _build_switch_port_patch(
         or native_network_id is not None
     )
     if vlan_custom:
+        # Omada >= 6.2.10: profileVlanOverrideEnable=true selects custom VLAN config over profile.
+        body["profileVlanOverrideEnable"] = True
         body["networkTagsSetting"] = 2
         if tagged_network_ids is not None:
             body["tagNetworkIds"] = [str(x) for x in tagged_network_ids]
@@ -166,6 +182,11 @@ def _build_switch_port_patch(
         for opt_k in ("bandWidthCtrlType", "flowControlEnable", "eeeEnable", "fastLeaveEnable", "loopbackDetectEnable", "dot1x"):
             if opt_k in base_port and base_port[opt_k] is not None:
                 body[opt_k] = base_port[opt_k]
+        # Official 6.4.0 schema: bandWidthCtrlType=1 requires bandCtrl; 2 requires stormCtrl.
+        if body.get("bandWidthCtrlType") == 1 and base_port.get("bandCtrl") is not None:
+            body["bandCtrl"] = copy.deepcopy(base_port["bandCtrl"])
+        elif body.get("bandWidthCtrlType") == 2 and base_port.get("stormCtrl") is not None:
+            body["stormCtrl"] = copy.deepcopy(base_port["stormCtrl"])
     return body
 
 
@@ -430,9 +451,9 @@ def update_switch_port(
     write_endpoint, write_body = endpoint, body
     if use_openapi:
         write_body = _openapi_port_body(body, raw_port)
-        extra = sorted(set(write_body) - _OPENAPI_PORT_KEYS)
+        extra = sorted(set(write_body) - _OPENAPI_PORT_DOCUMENTED_KEYS)
         if extra:
-            warnings.append("Open API port body includes fields not yet verified live: "
+            warnings.append("Open API port body includes fields outside the documented 6.4.0 schema: "
                             + ", ".join(extra))
     write_res = client.write(
         write_endpoint,

@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-18
+
+Official Omada Software Controller **6.4.0** Open API alignment: Static API Key authentication (`OMADA_OPENAPI_API_KEY`), `-44113`/`-7132` & 6.4 error catalog hardening, stall-free 6.4 site discovery and adaptive pacing precision, switch port PATCH 6.4 schema fixes, and Open API routing for `update_ap_radio` (**407 passing tests**, zero runtime dependencies).
+
+### Added
+
+- **Static API Key Mode (`OMADA_OPENAPI_API_KEY`, Omada 6.4+):** supports TP-Link's recommended `Authorization: Bearer AK-...` credential with zero token-exchange calls, masked config output, `redact_secrets()` coverage (`apiKey`, `api_key`, `openapi_api_key`, `refreshToken`), and `--doctor` `openapi` phase verification via read-only `GET /openapi/v1/{omadacId}/sites`.
+- **Open API `update_ap_radio` route:** when Open API credentials are configured, `update_ap_radio` writes through `PATCH /openapi/v1/{omadacId}/sites/{siteId}/aps/{mac}/radio-config` filtered to the official 6.4.0 `ApRadioSetting` schema, through the existing preview, confirm, snapshot, audit, and read-back path.
+- **Official 6.4.0 Open API error catalog entries:** added `-7132` (rate limit exceeded, with GET-only single backoff retry), `-44111` (invalid grant type), `-44113` (invalid access token), `-44114` (refresh token expired), `-44118` (Authorization Code Mode only), `-44211` (API Key invalid), and `-44212` (API Key expired).
+
+### Fixed
+
+- **Open API invalid-token refresh (`-44113`):** `OmadaClient.openapi_api()` now refreshes and retries once on `-44112` (expired token) and `-44113` (invalid token) instead of `-44111` (invalid grant type).
+- **Omada 6.4 site discovery & pacing:** on 6.4+ with Open API configured, `list_sites()` calls `GET /openapi/v1/{omadacId}/sites` directly with zero `-1600` stall; without Open API, `authenticate()` reuses its fetched `users/current` payload and `_adaptive_min_interval` only steps up to `0.25 s` when a `-1600` retry succeeds (proving burst rate-limiting rather than an unsupported endpoint).
+- **`update_switch_port` 6.4.0 schema fidelity:** preserves `bandCtrl` (`bandWidthCtrlType=1`) and `stormCtrl` (`bandWidthCtrlType=2`), sets `profileVlanOverrideEnable=true` on custom VLAN overrides, maps empty `nativeNetworkId` to `"none"`, and eliminates false warnings for documented 6.4.0 Open API switch-port fields.
+
 ## [2.6.0] - 2026-12-18
 
 Open API client-credentials support so `update_switch_port` works on controllers whose Web API rejects every port PATCH (**399 passing tests**, zero runtime dependencies).
