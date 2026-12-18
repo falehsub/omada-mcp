@@ -170,6 +170,7 @@ output pastes straight in.
 | `OMADA_WRITE_TOOLS` | empty | Comma-separated exact write tool names to enable (wildcards and `all` are rejected). Both `OMADA_READ_ONLY=false` and this allowlist are required to expose or invoke any write tool. |
 | `OMADA_SNAPSHOT_DIR` | platform state dir | Override directory for pre-write JSON snapshots and `audit.jsonl` (POSIX `0700`/`0600`). Defaults to `$XDG_STATE_HOME/omada-mcp/snapshots` (`%LOCALAPPDATA%\omada-mcp\snapshots` on Windows). |
 | `OMADA_MANAGEMENT_CIDRS` | empty | Comma-separated IPv4 hosts/CIDRs (in addition to controller host IP) protected from lockouts during VLAN isolation, DHCP pool, or deny-ACL writes. |
+| `OMADA_OPENAPI_CLIENT_ID` / `OMADA_OPENAPI_CLIENT_SECRET` | unset | Optional Open API Client Mode app (Settings > Platform Integration > Open API). When both are set, `update_switch_port` writes through `/openapi/v1` (needed where the Web API port PATCH always returns `-1001`, e.g. Omada 6.x with ES220GMP). Set both or neither; the secret is never printed or logged. |
 | `OMADA_USE_SYSTEM_PROXY` | `false` | System/registry proxies are ignored by default. On Windows, `urllib` inherits the WinINET proxy, which makes a one-hop controller look unreachable; set `true` only when a proxy is genuinely required. |
 | `OMADA_TIMEOUT_SECONDS` | `30` | Per-request timeout. |
 | `OMADA_MIN_INTERVAL_SECONDS` | `0.25` | Minimum spacing between controller calls; raise to `0.8` on large sites. |

@@ -340,6 +340,18 @@ def _phase_tools(client: OmadaClient, config: Config, report: Report) -> bool:
     return True
 
 
+def _phase_openapi(client: OmadaClient, config: Config, report: Report) -> None:
+    """Verify optional Open API client credentials by fetching a token (no write)."""
+    if not client.openapi_configured():
+        return
+    try:
+        client._openapi_token(force=True)
+    except OmadaError as exc:
+        report.add(PhaseResult("openapi", WARN, exc.message, exc.hint))
+        return
+    report.add(PhaseResult("openapi", PASS, "Open API client-credentials token issued"))
+
+
 def _phase_write(client: OmadaClient, config: Config, report: Report) -> None:
     """Inspect write-gate, snapshot dir, and account role without performing any write."""
     if config.read_only:
@@ -441,4 +453,5 @@ def run_doctor(
         return report.finish()
     _phase_tools(client, config, report)
     _phase_write(client, config, report)
+    _phase_openapi(client, config, report)
     return report.finish()

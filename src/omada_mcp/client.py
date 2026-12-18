@@ -933,6 +933,71 @@ class OmadaClient:
                 return False, f"field {key!r} expected {expected!r}, got {actual!r}"
         return True, None
 
+    # -- Open API (client-credentials) ---------------------------------------
+
+    def openapi_configured(self) -> bool:
+        return bool(self.config.openapi_client_id and self.config.openapi_client_secret)
+
+    def _openapi_token(self, *, force: bool = False) -> str:
+        """Return a cached Open API access token, fetching a new one when near expiry."""
+        if not self.openapi_configured():
+            raise OmadaError(
+                "Open API credentials are not configured",
+                hint=("create a Client Mode app in Settings > Platform Integration > Open API, then "
+                      "set OMADA_OPENAPI_CLIENT_ID and OMADA_OPENAPI_CLIENT_SECRET"),
+            )
+        with self._lock:
+            cached = getattr(self, "_openapi_cache", None)
+            if cached and not force and self._clock() < cached[1] - 60:
+                return cached[0]
+            if not self.controller_id:
+                self.authenticate(resolve_site=False)
+            url = (f"{self.config.base_url}/openapi/authorize/token"
+                   "?grant_type=client_credentials")
+            body = json.dumps({
+                "omadacId": self.controller_id,
+                "client_id": self.config.openapi_client_id,
+                "client_secret": self.config.openapi_client_secret,
+            }).encode()
+            status, raw = self._raw("POST", url, headers={"Content-Type": "application/json"},
+                                    data=body)
+            payload = self._decode(raw)
+            code = payload.get("errorCode")
+            result = payload.get("result") or {}
+            token = result.get("accessToken") if isinstance(result, dict) else None
+            if code not in (0, None) or not token:
+                raise OmadaError(
+                    describe_error(code, str(payload.get("msg") or f"HTTP {status}"),
+                                   endpoint="openapi/authorize/token", method="POST"),
+                    code=code,
+                    hint=("check OMADA_OPENAPI_CLIENT_ID / OMADA_OPENAPI_CLIENT_SECRET; the app "
+                          "must be in Client Mode and the secret is shown only once"),
+                    endpoint="openapi/authorize/token",
+                )
+            ttl = float(result.get("expiresIn") or 7200)
+            self._openapi_cache = (str(token), self._clock() + ttl)
+            return str(token)
+
+    def openapi_api(self, endpoint: str, method: str = "PATCH",
+                    data: dict[str, Any] | None = None, *, _retry: bool = True) -> dict[str, Any]:
+        """Call ``/openapi/v1/{omadacId}/{endpoint}`` with a client-credentials token."""
+        self.authenticate(resolve_site=False)
+        token = self._openapi_token()
+        url = f"{self.config.base_url}/openapi/v1/{self.controller_id}/{endpoint.lstrip('/')}"
+        headers = {"Authorization": f"AccessToken={token}", "Content-Type": "application/json"}
+        body = json.dumps(data).encode() if data is not None else None
+        status, raw = self._raw(method.upper(), url, headers=headers, data=body)
+        payload = self._decode(raw)
+        if not payload:
+            raise OmadaError(f"non-JSON Open API response (HTTP {status}) from {endpoint}",
+                             hint="the controller may not expose this Open API route",
+                             endpoint=endpoint)
+        if payload.get("errorCode") in (-44112, -44111) and _retry:
+            self._openapi_token(force=True)
+            return self.openapi_api(endpoint, method, data, _retry=False)
+        payload["_httpStatus"] = status
+        return payload
+
     def _require_write_allowed(self, tool_name: str | None, endpoint: str) -> None:
         if self.config.read_only:
             raise OmadaError(
@@ -992,6 +1057,7 @@ class OmadaClient:
         reauth_prepare: Callable[[], tuple[bool, dict[str, Any] | None, Any]] | None = None,
         fields_changed: Any = None,
         verification_complete: bool | Callable[[Any], bool] = True,
+        openapi: bool = False,
     ) -> dict[str, Any]:
         """Single serialised write path: gate -> pace -> snapshot -> call -> verify -> audit."""
         if getattr(self._write_scope, "preview", False):
@@ -1033,6 +1099,7 @@ class OmadaClient:
                     verify_fn=verify_fn,
                     reauth_prepare=reauth_prepare,
                     verification_complete=verification_complete,
+                    openapi=openapi,
                 )
                 outcomes = getattr(self._write_scope, "outcomes", None)
                 if outcomes is not None:
@@ -1057,6 +1124,7 @@ class OmadaClient:
         verify_fn: Callable[[Any, Any], tuple[bool, str | None]] | None,
         reauth_prepare: Callable[[], tuple[bool, dict[str, Any] | None, Any]] | None,
         verification_complete: bool | Callable[[Any], bool],
+        openapi: bool = False,
     ) -> dict[str, Any]:
         snap_data = before if snapshot_payload is None else snapshot_payload
         path = endpoint.partition("?")[0].strip("/")
@@ -1094,7 +1162,10 @@ class OmadaClient:
         self._pace_write()
         try:
             try:
-                payload = self.api(endpoint, method=method_upper, data=data)
+                if openapi:
+                    payload = self.openapi_api(endpoint, method_upper, data)
+                else:
+                    payload = self.api(endpoint, method=method_upper, data=data)
             except OmadaSessionExpiredError:
                 self._require_confirmed_scope()
                 if reauth_prepare is None:

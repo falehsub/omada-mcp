@@ -65,6 +65,24 @@ def _switch_port_summary(port_obj: Mapping[str, Any], info_obj: Mapping[str, Any
     return summary
 
 
+# Flat body accepted by PATCH /openapi/v1/{omadacId}/sites/{siteId}/switches/{mac}/ports/{n}
+# (verified live on ES220GMP fw 6.3.2); the Web API route rejects every body there.
+_OPENAPI_PORT_KEYS = frozenset({
+    "name", "profileId", "profileOverrideEnable", "profileVlanOverrideEnable", "operation",
+    "nativeNetworkId", "networkTagsSetting", "tagIds", "dot1pPriority", "trustMode",
+    "linkSpeed", "duplex",
+})
+
+
+def _openapi_port_body(body: Mapping[str, Any], raw_port: Mapping[str, Any]) -> dict[str, Any]:
+    """Map the Web API port body onto the Open API shape, filling gaps from the raw port."""
+    out: dict[str, Any] = {k: v for k, v in body.items() if v is not None}
+    for key in _OPENAPI_PORT_KEYS:
+        if key not in out and raw_port.get(key) is not None:
+            out[key] = raw_port[key]
+    return out
+
+
 def _build_switch_port_patch(
     base_port: Mapping[str, Any],
     *,
@@ -408,10 +426,19 @@ def update_switch_port(
             )
         return False, body, live
 
+    use_openapi = client.openapi_configured()
+    write_endpoint, write_body = endpoint, body
+    if use_openapi:
+        write_body = _openapi_port_body(body, raw_port)
+        extra = sorted(set(write_body) - _OPENAPI_PORT_KEYS)
+        if extra:
+            warnings.append("Open API port body includes fields not yet verified live: "
+                            + ", ".join(extra))
     write_res = client.write(
-        endpoint,
+        write_endpoint,
         method="PATCH",
-        data=body,
+        data=write_body,
+        openapi=use_openapi,
         tool_name="update_switch_port",
         target=target_id,
         before=before_summary,

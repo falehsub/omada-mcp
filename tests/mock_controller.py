@@ -99,6 +99,11 @@ class MockController:
         self.username = username
         self.password = password
         self.role = role
+        self.openapi_client_id = "oa-client"
+        self.openapi_client_secret = "oa-secret"
+        self.openapi_token = ""
+        self.openapi_token_requests = 0
+        self.webapi_port_patch_error: int | None = None
         self.controller_ver = controller_ver
         self.cookie_name = cookie_name
         self.acl_disable = acl_disable
@@ -627,6 +632,25 @@ class MockController:
                 "supportApp": True,
             })
 
+        # Open API (client-credentials) -- independent of the Web API session
+        if parsed.path.endswith("/openapi/authorize/token"):
+            self.openapi_token_requests += 1
+            if not isinstance(body_obj, Mapping) or (
+                body_obj.get("client_id") != self.openapi_client_id
+                or body_obj.get("client_secret") != self.openapi_client_secret
+            ):
+                return self._err(-44106, "The Client Id Or Client Secret is Invalid.")
+            self.openapi_token = f"oa-tok-{self.openapi_token_requests:03d}"
+            return self._ok({"accessToken": self.openapi_token, "tokenType": "bearer",
+                             "expiresIn": 7200})
+        m_oa = re.fullmatch(r"/openapi/v1/[^/]+/(sites/[^/]+/switches/[^/]+/ports/\d+)", parsed.path)
+        if m_oa:
+            if req_headers.get("Authorization") != f"AccessToken={self.openapi_token}":
+                return self._err(-44112, "The access token has expired")
+            if method.upper() != "PATCH":
+                return 405, b"<html>405</html>"
+            return self._dispatch("PATCH", "/api/v2/" + m_oa.group(1), "", body_obj, _openapi=True)
+
         # Login endpoint (rotates token and sets session cookie, mimicking single-session eviction)
         if parsed.path.endswith("/api/v2/login"):
             self.logins += 1
@@ -710,7 +734,8 @@ class MockController:
             }
         return {"data": copy.deepcopy(list(rows)), "totalRows": total}
 
-    def _dispatch(self, method: str, raw_path: str, query: str, body: Any) -> tuple[int, bytes]:
+    def _dispatch(self, method: str, raw_path: str, query: str, body: Any,
+                  _openapi: bool = False) -> tuple[int, bytes]:
         ep = self._strip_api_prefix(raw_path)
         params = urllib.parse.parse_qs(query)
 
@@ -1358,6 +1383,8 @@ class MockController:
                 return self._ok(copy.deepcopy(ports[idx]))
             if method != "PATCH":
                 return self._err(-1600, "Method not supported.")
+            if self.webapi_port_patch_error is not None and not _openapi:
+                return self._err(self.webapi_port_patch_error, "Invalid request parameters.")
             if not isinstance(body, Mapping):
                 return self._err(-1001, "Invalid body.")
             op = str(body.get("operation") or ports[idx].get("operation") or "switching")

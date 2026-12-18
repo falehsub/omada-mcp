@@ -237,6 +237,8 @@ class Config:
     tls_server_name: str | None = None
     read_only: bool = True
     write_tools: tuple[str, ...] = ()
+    openapi_client_id: str | None = None
+    openapi_client_secret: str | None = field(default=None, repr=False)
     snapshot_dir: Path | None = None
     snapshot_origin: str = "default"
     write_min_interval: float = DEFAULT_WRITE_MIN_INTERVAL
@@ -269,6 +271,9 @@ class Config:
             "tls_server_name": self.tls_server_name,
             "read_only": self.read_only,
             "write_tools": list(self.write_tools),
+            "openapi_client_id": self.openapi_client_id,
+            "openapi_client_secret": (f"set ({len(self.openapi_client_secret)} chars)"
+                                      if self.openapi_client_secret else "missing"),
             "snapshot_dir": str(self.snapshot_dir) if self.snapshot_dir else None,
             "write_min_interval": self.write_min_interval,
             "management_cidrs": list(self.management_cidrs),
@@ -736,6 +741,15 @@ def load_config(
         snapshot_dir = default_snapshot_dir(environ)
         snapshot_origin = "default"
 
+    oa_id = (values.get("OMADA_OPENAPI_CLIENT_ID") or "").strip() or None
+    oa_secret = (values.get("OMADA_OPENAPI_CLIENT_SECRET") or "").strip() or None
+    if bool(oa_id) != bool(oa_secret):
+        raise ConfigError(
+            "OMADA_OPENAPI_CLIENT_ID and OMADA_OPENAPI_CLIENT_SECRET must be set together",
+            hint="set both (Client Mode app from Settings > Platform Integration > Open API) or neither",
+            key="OMADA_OPENAPI_CLIENT_ID" if not oa_id else "OMADA_OPENAPI_CLIENT_SECRET",
+        )
+
     return Config(
         base_url=normalize_base_url(values["OMADA_BASE_URL"]),
         username=values["OMADA_USERNAME"].strip(),
@@ -750,6 +764,8 @@ def load_config(
         tls_server_name=tls_server_name,
         read_only=parse_bool(values.get("OMADA_READ_ONLY"), "OMADA_READ_ONLY", True),
         write_tools=write_tools,
+        openapi_client_id=oa_id,
+        openapi_client_secret=oa_secret,
         snapshot_dir=snapshot_dir,
         snapshot_origin=snapshot_origin,
         write_min_interval=write_min_interval,
