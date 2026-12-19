@@ -7,7 +7,7 @@
 | Controller Family | `controllerVer` | Session Cookie | Status | Notes |
 |---|---|---|---|---|
 | `software-5.x` | `5.15.24.19` | `TPOMADA_SESSIONID` | Verified live (Docker lab) | `v2.4.1` (`54` read-only + `78` opt-in write = `132` tools): CI Docker compat passed `--doctor --json --share-safe`, `read_selftest.py` (44 passed, 0 failed, 10 skipped for absent adopted hardware/cross-site), and `qualify_client_queries.py` (12/12) for both Viewer and Admin with CA pinning. |
-| `software-6.x` | `6.2.10.17` / `6.3.0.45` | `TPOMADA_SESSIONID` | Verified live | `--doctor --json`, `v2.0.0` 35-tool read-only surface (`list_wlans` expands WLAN groups to SSIDs, `network_audit`, `explain_error`, `diagnose_client` roaming, `diff_config_snapshots`), PSK redaction, `OMADA_READ_ONLY=true`, and CA-pinned `OMADA_TLS_SERVER_NAME=Omada` verified. |
+| `software-6.x` | `6.2.10.17` / `6.3.0.45` / `6.4.0.53` | `TPOMADA_SESSIONID` | Verified live | `--doctor --json`, read-only and opt-in write flows verified; `6.4.0.53` site discovery verified via `users/current` fallback and Open API `GET /openapi/v1/{omadacId}/sites` (`OMADA_OPENAPI_API_KEY` static Bearer key or Client Mode), plus Open API `update_switch_port` and `update_ap_radio` routes aligned with the official 6.4.0 Open API specification. |
 | `software-6.x` | `6.2.14.11` | `TPOMADA_SESSIONID` | Verified live (Docker lab) | `v2.3.0`–`v2.4.1`: `read_selftest.py` passed 44 site/global read tools (0 failed, 10 skipped for absent physical hardware/cross-site) plus `qualify_client_queries.py` (12/12) in CI Docker compat for Viewer and Admin, alongside `v2.3.0` live `audit_all_sites`, WireGuard/Hotspot/backup/gateway/VLAN/ACL/SSID/routing/mDNS/UPnP E2E checks. |
 
 ## Expected / Community-Reportable Builds

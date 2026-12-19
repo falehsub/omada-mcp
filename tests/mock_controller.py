@@ -99,10 +99,13 @@ class MockController:
         self.username = username
         self.password = password
         self.role = role
+        self.openapi_api_key = "AK-mock-secret-key"
         self.openapi_client_id = "oa-client"
         self.openapi_client_secret = "oa-secret"
         self.openapi_token = ""
         self.openapi_token_requests = 0
+        self.openapi_invalid_token_error = -44112
+        self.openapi_rate_limit_once: set[tuple[str, str]] = set()
         self.webapi_port_patch_error: int | None = None
         self.controller_ver = controller_ver
         self.cookie_name = cookie_name
@@ -633,7 +636,7 @@ class MockController:
                 "supportApp": True,
             })
 
-        # Open API (client-credentials) -- independent of the Web API session
+        # Open API (Static API Key 6.4+ & client-credentials) -- independent of Web API session
         if parsed.path.endswith("/openapi/authorize/token"):
             self.openapi_token_requests += 1
             if not isinstance(body_obj, Mapping) or (
@@ -644,13 +647,58 @@ class MockController:
             self.openapi_token = f"oa-tok-{self.openapi_token_requests:03d}"
             return self._ok({"accessToken": self.openapi_token, "tokenType": "bearer",
                              "expiresIn": 7200})
-        m_oa = re.fullmatch(r"/openapi/v1/[^/]+/(sites/[^/]+/switches/[^/]+/ports/\d+)", parsed.path)
-        if m_oa:
-            if req_headers.get("Authorization") != f"AccessToken={self.openapi_token}":
-                return self._err(-44112, "The access token has expired")
-            if method.upper() != "PATCH":
-                return 405, b"<html>405</html>"
-            return self._dispatch("PATCH", "/api/v2/" + m_oa.group(1), "", body_obj, _openapi=True)
+        m_oa_prefix = re.fullmatch(r"/openapi/v\d+/[^/]+/(.+)", parsed.path)
+        if m_oa_prefix:
+            oa_ep = m_oa_prefix.group(1)
+            auth = req_headers.get("Authorization") or ""
+            if auth.startswith("Bearer "):
+                if auth != f"Bearer {self.openapi_api_key}":
+                    return self._err(-44211, "The API Key is Invalid.")
+            elif not self.openapi_token or auth != f"AccessToken={self.openapi_token}":
+                msg = (
+                    "The access token is Invalid"
+                    if self.openapi_invalid_token_error == -44113
+                    else "The access token has expired"
+                )
+                return self._err(self.openapi_invalid_token_error, msg)
+            rl_key = (method.upper(), oa_ep)
+            if rl_key in self.openapi_rate_limit_once:
+                self.openapi_rate_limit_once.discard(rl_key)
+                return self._err(-7132, "Our server is receiving too many requests now. Please try again later.")
+            if oa_ep == "sites" and method.upper() == "GET":
+                oa_sites = [
+                    {
+                        "siteId": s["id"],
+                        "name": s["name"],
+                        "type": s.get("type", 0),
+                        "region": "United States",
+                        "timeZone": "UTC",
+                        "scenario": "Office",
+                    }
+                    for s in self.sites
+                ]
+                return self._ok({
+                    "totalRows": len(oa_sites),
+                    "currentPage": 1,
+                    "currentSize": len(oa_sites),
+                    "data": oa_sites,
+                })
+            if re.fullmatch(r"sites/[^/]+/switches/[^/]+/ports/\d+", oa_ep):
+                if method.upper() != "PATCH":
+                    return 405, b"<html>405</html>"
+                return self._dispatch("PATCH", "/api/v2/" + oa_ep, "", body_obj, _openapi=True)
+            m_oa_ap = re.fullmatch(r"(sites/[^/]+)/aps/([^/]+)/radio-config", oa_ep)
+            if m_oa_ap:
+                if method.upper() != "PATCH":
+                    return 405, b"<html>405</html>"
+                return self._dispatch(
+                    "PUT",
+                    f"/api/v2/{m_oa_ap.group(1)}/eaps/{m_oa_ap.group(2)}/config/radios",
+                    "",
+                    body_obj,
+                    _openapi=True,
+                )
+            return 404, b"<html>404</html>"
 
         # Login endpoint (rotates token and sets session cookie, mimicking single-session eviction)
         if parsed.path.endswith("/api/v2/login"):

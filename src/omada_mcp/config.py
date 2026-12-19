@@ -237,6 +237,7 @@ class Config:
     tls_server_name: str | None = None
     read_only: bool = True
     write_tools: tuple[str, ...] = ()
+    openapi_api_key: str | None = field(default=None, repr=False)
     openapi_client_id: str | None = None
     openapi_client_secret: str | None = field(default=None, repr=False)
     snapshot_dir: Path | None = None
@@ -271,6 +272,8 @@ class Config:
             "tls_server_name": self.tls_server_name,
             "read_only": self.read_only,
             "write_tools": list(self.write_tools),
+            "openapi_api_key": (f"set ({len(self.openapi_api_key)} chars)"
+                                if self.openapi_api_key else "missing"),
             "openapi_client_id": self.openapi_client_id,
             "openapi_client_secret": (f"set ({len(self.openapi_client_secret)} chars)"
                                       if self.openapi_client_secret else "missing"),
@@ -741,12 +744,13 @@ def load_config(
         snapshot_dir = default_snapshot_dir(environ)
         snapshot_origin = "default"
 
+    oa_api_key = (values.get("OMADA_OPENAPI_API_KEY") or "").strip() or None
     oa_id = (values.get("OMADA_OPENAPI_CLIENT_ID") or "").strip() or None
     oa_secret = (values.get("OMADA_OPENAPI_CLIENT_SECRET") or "").strip() or None
     if bool(oa_id) != bool(oa_secret):
         raise ConfigError(
             "OMADA_OPENAPI_CLIENT_ID and OMADA_OPENAPI_CLIENT_SECRET must be set together",
-            hint="set both (Client Mode app from Settings > Platform Integration > Open API) or neither",
+            hint="set both (Client Mode credential from Settings > Platform Integration > Open API) or neither",
             key="OMADA_OPENAPI_CLIENT_ID" if not oa_id else "OMADA_OPENAPI_CLIENT_SECRET",
         )
 
@@ -764,6 +768,7 @@ def load_config(
         tls_server_name=tls_server_name,
         read_only=parse_bool(values.get("OMADA_READ_ONLY"), "OMADA_READ_ONLY", True),
         write_tools=write_tools,
+        openapi_api_key=oa_api_key,
         openapi_client_id=oa_id,
         openapi_client_secret=oa_secret,
         snapshot_dir=snapshot_dir,

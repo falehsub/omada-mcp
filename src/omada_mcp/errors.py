@@ -46,6 +46,10 @@ _SECRET_FIELD_NAMES = frozenset({
     "client_secret",
     "clientSecret",
     "accessToken",
+    "refreshToken",
+    "apiKey",
+    "api_key",
+    "openapi_api_key",
     "openapi_client_secret",
 })
 
@@ -307,22 +311,80 @@ ERROR_CATALOG: dict[int, dict[str, Any]] = {
         "ambiguous": False,
         "causes": ["Calling /openapi/* endpoints without Platform Integration configured."],
     },
+    # Official Omada Open API 6.4.0 error codes
+    # Source: https://omada-northbound-docs.tplinkcloud.com/guides/organization-level-access-guide
+    -7132: {
+        "title": "Open API rate limit exceeded",
+        "meaning": "The controller or cloud Open API rejected the request due to rate limiting.",
+        "fix": ("Pace requests with OMADA_MIN_INTERVAL_SECONDS; read calls retry once after "
+                "backoff while writes are never retried blindly."),
+        "ambiguous": False,
+        "causes": ["Burst exceeded the Open API token bucket (e.g. 10 req/s / burst 100 on CBC)."],
+    },
     -44106: {
         "title": "Open API client credentials rejected",
         "meaning": "The Open API client id or secret is invalid for this controller.",
-        "fix": ("Check OMADA_OPENAPI_CLIENT_ID / OMADA_OPENAPI_CLIENT_SECRET. The app must be in "
-                "Client Mode (Settings > Platform Integration > Open API) and the secret is shown "
-                "only once; regenerate it if lost."),
+        "fix": ("Check OMADA_OPENAPI_CLIENT_ID / OMADA_OPENAPI_CLIENT_SECRET. The credential must "
+                "be in Client Mode (Settings > Platform Integration > Open API) and the secret is "
+                "shown only once; regenerate it if lost."),
         "ambiguous": False,
-        "causes": ["Wrong or deleted app.", "App created in Authorization Code Mode.",
+        "causes": ["Wrong or deleted credential.", "Credential created in Authorization Code Mode.",
                    "Credentials copied from a different controller."],
+    },
+    -44111: {
+        "title": "Open API grant type invalid",
+        "meaning": "The grant_type query parameter on /openapi/authorize/token is invalid.",
+        "fix": "Use grant_type=client_credentials or grant_type=refresh_token.",
+        "ambiguous": False,
+        "causes": ["Malformed or unsupported grant_type parameter."],
     },
     -44112: {
         "title": "Open API access token expired",
         "meaning": "The Open API access token has expired.",
         "fix": "omada-mcp refreshes the token and retries once automatically.",
         "ambiguous": False,
-        "causes": ["Token older than its expiresIn window."],
+        "causes": ["Token older than its expiresIn window (typically 2 hours)."],
+    },
+    -44113: {
+        "title": "Open API access token invalid",
+        "meaning": "The Open API access token is invalid or was invalidated server-side.",
+        "fix": ("omada-mcp fetches a fresh client-credentials token and retries once; re-verify "
+                "the credential if role/site permissions were revoked."),
+        "ambiguous": False,
+        "causes": ["Controller invalidated the token after role/site/permission edits.",
+                   "Malformed or mismatched Authorization: AccessToken=... header."],
+    },
+    -44114: {
+        "title": "Open API refresh token expired",
+        "meaning": "The Open API refresh token has expired.",
+        "fix": "Re-authenticate via client_credentials or switch to Static API Key mode (6.4+).",
+        "ambiguous": False,
+        "causes": ["Refresh token older than its 14-day validity window."],
+    },
+    -44118: {
+        "title": "Open API endpoint requires Authorization Code Mode",
+        "meaning": ("This Open API interface only supports Authorization Code Mode, not Client "
+                    "Mode or Static API Key Mode."),
+        "fix": "Use the Web API v2 route or an Authorization Code Mode integration for this endpoint.",
+        "ambiguous": False,
+        "causes": ["Calling an Authorization-Code-only Open API route with Client Mode or an API Key."],
+    },
+    -44211: {
+        "title": "Open API key invalid",
+        "meaning": "The static Open API key (AK-...) is invalid or was disabled/deleted.",
+        "fix": ("Check OMADA_OPENAPI_API_KEY (Settings > Platform Integration > Open API, API Key "
+                "mode on Omada 6.4+); API keys are shown only once at creation."),
+        "ambiguous": False,
+        "causes": ["Typo or truncated AK- key.", "Credential disabled or deleted on the controller.",
+                   "API key created on a different controller."],
+    },
+    -44212: {
+        "title": "Open API key expired",
+        "meaning": "The static Open API key has passed its configured validity period.",
+        "fix": ("Create a new API Key credential in Settings > Platform Integration > Open API and "
+                "update OMADA_OPENAPI_API_KEY."),
+        "ambiguous": False,
+        "causes": ["Credential validity period elapsed."],
     },
 }
 
@@ -360,8 +422,8 @@ def _endpoint_context(code: int, endpoint: str | None, method: str | None) -> st
     if code == -1001 and meth == "PATCH" and "/switches/" in ep and "/ports/" in ep:
         return ("Some controllers (seen on Omada 6.x with ES220GMP firmware 6.3.x) reject every "
                 "Web API PATCH on switches/{mac}/ports/{n} with -1001 regardless of body. Set "
-                "OMADA_OPENAPI_CLIENT_ID and OMADA_OPENAPI_CLIENT_SECRET (Client Mode app) so "
-                "update_switch_port uses the Open API route instead.")
+                "OMADA_OPENAPI_API_KEY (Omada 6.4+ API Key mode) or OMADA_OPENAPI_CLIENT_ID and "
+                "OMADA_OPENAPI_CLIENT_SECRET (Client Mode) so update_switch_port uses Open API.")
     if code == -1001 and "ssids" in ep and meth == "PATCH":
         return ("PATCHing an SSID requires the full SSID object (not a sparse diff); start from "
                 "the GET setting/wlans/{wlanId}/ssids record minus server metadata fields.")

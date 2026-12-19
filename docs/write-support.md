@@ -452,8 +452,11 @@ Section 1's invariants:
   diff check on `dryRun=false`.
 - **Switch port, PoE cycling & port profiles (`update_switch_port`, `cycle_poe_port`, `upsert_port_profile`, `delete_port_profile`)**:
   - `update_switch_port` uses the Open API route (`PATCH /openapi/v1/{omadacId}/sites/{siteId}/switches/{mac}/ports/{n}`,
-    `Authorization: AccessToken=<token>`) when `OMADA_OPENAPI_CLIENT_ID`/`OMADA_OPENAPI_CLIENT_SECRET` are set; otherwise the Web API route.
-    Verified live: ES220GMP fw 6.3.2 rejects every Web API port PATCH with `-1001`. Preview, confirm token, snapshot and read-back are unchanged.
+    `Authorization: Bearer <key>` for `OMADA_OPENAPI_API_KEY` on 6.4+ or `Authorization: AccessToken=<token>` for
+    `OMADA_OPENAPI_CLIENT_ID`/`OMADA_OPENAPI_CLIENT_SECRET`) when configured; otherwise the Web API route.
+    Verified live: ES220GMP fw 6.3.2 rejects every Web API port PATCH with `-1001`. Preserves `bandCtrl`/`stormCtrl`
+    when bandwidth/storm control is active, sets `profileVlanOverrideEnable=true` for custom VLAN overrides, and maps
+    empty native network to `"none"` per the official 6.4.0 Open API schema. Preview, confirm token, snapshot and read-back are unchanged.
   - Detects switch uplink ports (preferring `upperPort.port` over upstream `upLinkPort` from
     `topology-v2`), LAG group members (`lags`), and controller-hosting ports (`carriesController`).
   - Fail-closed anti-stranding rejects disabling, reassigning profiles/VLANs, or power-cycling
@@ -462,8 +465,8 @@ Section 1's invariants:
 - **AP radios, RF scan & WLAN groups (`update_ap_radio`, `start_rf_scan`, `assign_ap_wlan_group`)**:
   - `update_ap_radio` reads the whole `eaps/{mac}` config, modifies only the requested band
     (`2g`/`5g`/`5g2`/`6g`), preserves all sibling band settings, validates requested channels
-    and widths against `channelInfo` `availableChannels` before calling `PUT .../config/radios`,
-    and verifies the change on read-back.
+    and widths against `channelInfo` `availableChannels` before writing (`PATCH /openapi/v1/{omadacId}/sites/{siteId}/aps/{mac}/radio-config`
+    when Open API is configured, otherwise Web API `PUT .../config/radios`), and verifies the change on read-back.
   - `assign_ap_wlan_group` updates `eaps/{mac}/config/wlans`.
 - **Policy routes, local LAN DNS, Switch/EAP ACLs & client Wi-Fi controls**:
   - `upsert_policy_route` / `delete_policy_route` (`setting/routing/policy`, guarded when no gateway exists).

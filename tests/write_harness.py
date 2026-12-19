@@ -29,6 +29,7 @@ def make_write_config(
     write_min_interval: float = 0.0,
     allow_cross_site: bool = False,
     openapi: tuple[str, str] | None = None,
+    openapi_api_key: str | None = None,
 ) -> Config:
     return Config(
         base_url=base_url,
@@ -38,6 +39,7 @@ def make_write_config(
         allow_cross_site=allow_cross_site,
         read_only=read_only,
         write_tools=write_tools,
+        openapi_api_key=openapi_api_key,
         openapi_client_id=openapi[0] if openapi else None,
         openapi_client_secret=openapi[1] if openapi else None,
         snapshot_dir=Path(tmp_dir),
@@ -59,8 +61,10 @@ def make_write_env(
     write_min_interval: float = 0.0,
     controller_url: str = "https://192.168.10.10:8043",
     openapi: tuple[str, str] | None = None,
+    openapi_api_key: str | None = None,
+    controller_ver: str = "6.2.10.17",
 ):
-    ctrl = MockController(role=role)
+    ctrl = MockController(role=role, controller_ver=controller_ver)
     cfg = make_write_config(
         tmp_dir=tmp_dir,
         base_url=controller_url,
@@ -69,6 +73,7 @@ def make_write_env(
         management_cidrs=management_cidrs,
         write_min_interval=write_min_interval,
         openapi=openapi,
+        openapi_api_key=openapi_api_key,
     )
     now = [100.0]
     sleeps = []
