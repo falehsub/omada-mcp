@@ -21,6 +21,7 @@ from .devices_write import (
     update_ap_radio,
     update_device,
 )
+from .ppsk import add_ppsk_entry
 from .rollback import rollback_from_snapshot
 from .routing_dns_write import (
     delete_lan_dns_rule,
@@ -1239,5 +1240,33 @@ WRITE_TOOLS_B: list[Tool] = [
         read_only=False,
         destructive=True,
         idempotent=True,
+    ),
+    Tool(
+        name="add_ppsk_entry",
+        title="Add entry to PPSK profile",
+        description=(
+            "Additively append one entry to an existing PPSK profile via POST setting/profiles/ppsk/{id} "
+            "(never deletes or alters existing entries). Pass psk or copyPskFromSsid to copy an SSID PSK "
+            "in memory without exposing passphrases; verifies read-back and auto-restores on mismatch."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "profile": {"type": "string", "description": "PPSK profile ID or exact profileName"},
+                "entryName": {"type": "string", "description": "New PPSK entry name (1..64 chars, unique in profile)"},
+                "vlanId": {"type": "integer", "minimum": 1, "maximum": 4094, "description": "Optional VLAN ID (1..4094) bound to this PPSK entry"},
+                "mac": {"type": "string", "description": "Optional client MAC address to bind to this PPSK entry"},
+                "psk": {"type": "string", "description": "Explicit passphrase (8..63 printable ASCII chars; mutually exclusive with copyPskFromSsid)"},
+                "copyPskFromSsid": {"type": "string", "description": "SSID name or ID to copy its WPA-PSK securityKey in memory (mutually exclusive with psk)"},
+                "wlanGroup": {"type": "string", "description": "Optional WLAN group name or ID when copyPskFromSsid matches multiple groups"},
+                **_WRITE_CONTROL_PROPS,
+            },
+            "required": ["profile", "entryName"],
+        },
+        output_schema=WRITE_ENVELOPE_SCHEMA,
+        handler=add_ppsk_entry,
+        read_only=False,
+        destructive=False,
+        idempotent=False,
     ),
 ]

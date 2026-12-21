@@ -192,7 +192,7 @@ class ProtocolTests(unittest.TestCase):
     def test_tools_list_annotations(self):
         server, _, _ = self._server()
         tools = server.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
-        self.assertEqual(len(tools), 55)
+        self.assertEqual(len(tools), 57)
         self.assertEqual({t["name"] for t in tools},
                          {"list_devices", "list_clients", "list_wifi_clients",
                           "list_wired_clients", "search_clients", "get_device",
@@ -217,7 +217,8 @@ class ProtocolTests(unittest.TestCase):
                           "get_wan_ip_details", "get_ipv6_status",
                           "list_traffic_rules", "list_qos_rules",
                           "list_backups", "list_hotspot_vouchers",
-                          "audit_all_sites"})
+                          "audit_all_sites", "list_ppsk_profiles",
+                          "get_ppsk_profile"})
         for tool in tools:
             annotations = tool["annotations"]
             self.assertIs(annotations["readOnlyHint"], True, tool["name"])

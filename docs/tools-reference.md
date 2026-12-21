@@ -2,7 +2,7 @@
 
 # Tool & Configuration Reference
 
-Generated directly from `omada_mcp.tools.TOOLS` (**135 total**: **55 read-only**, **80 opt-in write**).
+Generated directly from `omada_mcp.tools.TOOLS` (**138 total**: **57 read-only**, **81 opt-in write**).
 
 - Required parameters are shown in **`bold`**; optional parameters carry `?`.
 - Site-scoped tools accept optional `site?` (pinned when `OMADA_SITE_NAME`/`OMADA_SITE_ID` is set unless `OMADA_ALLOW_CROSS_SITE=true`).
@@ -19,9 +19,9 @@ Generated directly from `omada_mcp.tools.TOOLS` (**135 total**: **55 read-only**
 | `routing` | 8 | 18 | 26 |
 | `security` | 6 | 13 | 19 |
 | `switch` | 5 | 11 | 16 |
-| `wifi` | 8 | 13 | 21 |
+| `wifi` | 10 | 14 | 24 |
 
-## Read-Only Tools (55)
+## Read-Only Tools (57)
 
 | Tool | Tier | Category | Hints | Parameters | Description |
 |---|---|---|---|---|---|
@@ -80,8 +80,10 @@ Generated directly from `omada_mcp.tools.TOOLS` (**135 total**: **55 read-only**
 | `list_backups` | read-only | `core` | `readOnly=true, destructive=false, idempotent=true, global` | — | Read controller auto-backup schedule, stored auto-backup files (Admin), and manual backup status without exposing file-server credentials. |
 | `list_hotspot_vouchers` | read-only | `hotspot` | `readOnly=true, destructive=false, idempotent=true` | `groupId?`, `limit?`, `site?` | Read hotspot voucher groups and individual voucher statuses without redeemable codes (category 'hotspot'). |
 | `audit_all_sites` | read-only | `diagnostics` | `readOnly=true, destructive=false, idempotent=true, global` | `maxSites?` | Bounded fleet health rollup with per-site coverage and partial results. Requires OMADA_ALLOW_CROSS_SITE=true. |
+| `list_ppsk_profiles` | read-only | `wifi` | `readOnly=true, destructive=false, idempotent=true` | `site?` | List PPSK (Private Pre-Shared Key) profiles on the site with bound SSIDs and metadata; passphrases are never exposed. |
+| `get_ppsk_profile` | read-only | `wifi` | `readOnly=true, destructive=false, idempotent=true` | **`profile`**, `site?` | Read one PPSK profile and its entries (name, vlan, mac, hasPsk) by ID or exact profileName; passphrases are never exposed. |
 
-## Opt-In Write Tools (80)
+## Opt-In Write Tools (81)
 
 | Tool | Tier | Category | Hints | Parameters | Description |
 |---|---|---|---|---|---|
@@ -155,6 +157,7 @@ Generated directly from `omada_mcp.tools.TOOLS` (**135 total**: **55 read-only**
 | `upsert_poe_schedule` | opt-in write | `switch` | `readOnly=false, destructive=false, idempotent=true` | **`name`**, `poeScheduleId?`, `schedule?`, `enabled?`, `portBindings?`, `dryRun?`, `confirm?`, `site?` | Create or update a site PoE power schedule referencing a time-range profile and optional switch port bindings. |
 | `bind_poe_schedule` | opt-in write | `switch` | `readOnly=false, destructive=true, idempotent=true` | **`poeSchedule`**, **`mac`**, **`ports`**, `replace?`, `dryRun?`, `confirm?`, `site?` | Attach or replace a switch's PoE ports on an existing PoE schedule (setting/service/poeSchedules). |
 | `delete_poe_schedule` | opt-in write | `switch` | `readOnly=false, destructive=true, idempotent=true` | **`poeSchedule`**, `dryRun?`, `confirm?`, `site?` | Delete a PoE power schedule by ID or exact name. |
+| `add_ppsk_entry` | opt-in write | `wifi` | `readOnly=false, destructive=false, idempotent=false` | **`profile`**, **`entryName`**, `vlanId?`, `mac?`, `psk?`, `copyPskFromSsid?`, `wlanGroup?`, `dryRun?`, `confirm?`, `site?` | Additively append one entry to an existing PPSK profile via POST setting/profiles/ppsk/{id} (never deletes or alters existing entries). Pass psk or copyPskFromSsid to copy an SSID PSK in memory without exposing passphrases; verifies read-back and auto-restores on mismatch. |
 | `set_vpn_tunnel_status` | opt-in write | `routing` | `readOnly=false, destructive=false, idempotent=true` | **`vpn`**, **`enabled`**, `dryRun?`, `confirm?`, `site?` | Toggle status of an IPsec, OpenVPN, L2TP, or PPTP tunnel entry (POST setting/vpns/{id}/status) with dryRun preview and secret redaction. |
 | `upsert_wireguard_tunnel` | opt-in write | `routing` | `readOnly=false, destructive=false, idempotent=true` | **`name`**, **`localIp`**, `privateKey?`, `mtu?`, `listenPort?`, `status?`, `tunnelId?`, `dryRun?`, `confirm?`, `site?` | Create or update a WireGuard VPN interface (POST/PUT setting/wireguard). If privateKey is omitted on create, requests an ephemeral controller keypair without returning or logging it. |
 | `delete_wireguard_tunnel` | opt-in write | `routing` | `readOnly=false, destructive=true, idempotent=false` | **`tunnel`**, `dryRun?`, `confirm?`, `site?` | Delete a WireGuard VPN interface (DELETE setting/wireguard/{id}). Refuses deletion if peers are still attached. |

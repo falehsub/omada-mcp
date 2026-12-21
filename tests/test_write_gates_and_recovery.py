@@ -48,11 +48,11 @@ class WriteConfigTests(unittest.TestCase):
     def test_tool_name_sets_match_tools_module(self):
         ro_names = {t.name for t in TOOLS if t.read_only}
         wr_names = {t.name for t in TOOLS if not t.read_only}
-        self.assertEqual(len(ro_names), 55)
-        self.assertEqual(len(wr_names), 80)
+        self.assertEqual(len(ro_names), 57)
+        self.assertEqual(len(wr_names), 81)
         self.assertEqual(config_mod._READ_ONLY_TOOL_NAMES, ro_names)
         self.assertEqual(set(WRITE_TOOL_NAMES), wr_names)
-        self.assertEqual(len(TOOLS), 135)
+        self.assertEqual(len(TOOLS), 138)
 
     def test_parse_write_tools_validation(self):
         self.assertEqual(parse_write_tools(None), ())
@@ -167,7 +167,7 @@ class GateAndProtocolTests(unittest.TestCase):
                 tmp, read_only=False, write_tools=("set_client_fixed_ip",)
             )
             listed = server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})["result"]["tools"]
-            self.assertEqual(len(listed), 56)
+            self.assertEqual(len(listed), 58)
             names = {t["name"] for t in listed}
             self.assertIn("set_client_fixed_ip", names)
             self.assertNotIn("release_client_fixed_ip", names)
@@ -322,6 +322,7 @@ class GateAndProtocolTests(unittest.TestCase):
             "export_controller_backup": (False, False, True),
             "create_hotspot_vouchers": (False, False, False),
             "revoke_hotspot_voucher": (False, True, False),
+            "add_ppsk_entry": (False, False, False),
         }
         for name, (ro, dest, idemp) in expected.items():
             t = TOOL_MAP[name]
@@ -337,7 +338,7 @@ class GateAndProtocolTests(unittest.TestCase):
             "get_switch_global_features", "list_poe_schedules",
             "get_wan_ip_details", "get_ipv6_status", "list_traffic_rules",
             "list_qos_rules", "list_backups", "list_hotspot_vouchers",
-            "audit_all_sites",
+            "audit_all_sites", "list_ppsk_profiles", "get_ppsk_profile",
         })
 
 

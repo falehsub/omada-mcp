@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-21
+
+Masked PPSK (Private Pre-Shared Key) profile management (`list_ppsk_profiles`, `get_ppsk_profile`, `add_ppsk_entry`) verified against the Omada 6.4.0.53 Web API v2 contract (**414 passing tests**, **57 read-only + 81 opt-in write = 138 tools**, zero runtime dependencies).
+
+### Added
+
+- **Masked PPSK profile read tools (`list_ppsk_profiles`, `get_ppsk_profile`):** inspect PPSK profiles and their entries (`name`, `vlan`, `mac`, `hasPsk`) via `GET setting/profiles/ppsk` and `GET setting/profiles/ppsk/{id}` without ever exposing plaintext passphrases.
+- **Additive PPSK entry write tool (`add_ppsk_entry`):** gated behind `OMADA_READ_ONLY=false` and `OMADA_WRITE_TOOLS` with dry-run preview (`dryRun=true` default), single-use confirm token, `0600` redacted pre-change snapshot, duplicate name/MAC/PSK rejection, in-memory `copyPskFromSsid` secret copy (never returned or logged), Web API v2 `POST setting/profiles/ppsk/{id}` preserving all existing entries and profile-level fields (`type`, `rateLimit`, `expiration`), and post-write verification with automatic restore on mismatch.
+- **PPSK error catalog & `-1600` diagnostics:** added `-33744` (PPSK profile referenced by SSIDs) and a contextual `-1600` hint explaining that Omada 6.x Web API v2 requires `POST` (not `PATCH`/`PUT`) on `setting/profiles/ppsk/{id}`.
+
 ## [2.7.0] - 2026-12-18
 
 Official Omada Software Controller **6.4.0** Open API alignment: Static API Key authentication (`OMADA_OPENAPI_API_KEY`), `-44113`/`-7132` & 6.4 error catalog hardening, stall-free 6.4 site discovery and adaptive pacing precision, switch port PATCH 6.4 schema fixes, and Open API routing for `update_ap_radio` (**407 passing tests**, zero runtime dependencies).

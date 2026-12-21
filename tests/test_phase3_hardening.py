@@ -465,8 +465,14 @@ class Phase3WriteMatrixRedactionAndRollbackTests(unittest.TestCase):
                     "allowAddress": ["10.66.0.9/32"],
                 },
                 "upsert_wireguard_tunnel": {"name": "wg-lab-new", "localIp": "10.68.0.1/24"},
+                "add_ppsk_entry": {
+                    "profile": "Lab_PPSK",
+                    "entryName": "Matrix-IoT",
+                    "vlanId": 20,
+                    "psk": "synthetic-matrix-secret-20",
+                },
             }
-            self.assertEqual(len(WRITE_TOOL_NAMES), 80)
+            self.assertEqual(len(WRITE_TOOL_NAMES), 81)
             self.assertEqual(set(sample_args.keys()), set(WRITE_TOOL_NAMES))
 
             for tool_name in sorted(WRITE_TOOL_NAMES):

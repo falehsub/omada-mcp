@@ -124,6 +124,7 @@ from .domains.ops_hotspot_write import (
     export_controller_backup,
     revoke_hotspot_voucher,
 )
+from .domains.ppsk import add_ppsk_entry
 from .domains.rollback import rollback_from_snapshot
 from .domains.routing_dns_write import (
     delete_lan_dns_rule,
@@ -205,6 +206,7 @@ from .domains.wireless_write import (
 __all__ = [
     "CLIENT_VOLATILE_KEYS",
     "WRITE_ENVELOPE_SCHEMA",
+    "add_ppsk_entry",
     "assign_ap_wlan_group",
     "bind_poe_schedule",
     "create_eap_acl",

@@ -138,6 +138,7 @@ WRITE_TOOL_NAMES: tuple[str, ...] = (
     "export_controller_backup",
     "create_hotspot_vouchers",
     "revoke_hotspot_voucher",
+    "add_ppsk_entry",
 )
 
 _READ_ONLY_TOOL_NAMES = frozenset({
@@ -196,6 +197,8 @@ _READ_ONLY_TOOL_NAMES = frozenset({
     "list_backups",
     "list_hotspot_vouchers",
     "audit_all_sites",
+    "list_ppsk_profiles",
+    "get_ppsk_profile",
 })
 
 _TRUE = {"1", "true", "yes", "on", "y", "t"}

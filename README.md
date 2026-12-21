@@ -10,8 +10,8 @@
 
 Your Omada controller already knows which AP is overloaded, which client is
 sitting on the guest VLAN, and which switch dropped a port. `omada-mcp` hands
-that to Claude, Cursor, Hermes or any other MCP host — as 55 read-only tools
-that return clean JSON (plus 79 optional write tools behind an explicit allowlist,
+that to Claude, Cursor, Hermes or any other MCP host — as 57 read-only tools
+that return clean JSON (plus 81 optional write tools behind an explicit allowlist,
 plus `--watch` and `--export-metrics` monitoring modes),
 with a self-test that tells you exactly what to fix when something is wrong.
 
@@ -276,8 +276,8 @@ uvx --from git+https://github.com/falehsub/omada-mcp omada-mcp --doctor
 
 ## Tools
 
-Fifty-five read-only tools are always registered;
-80 optional write tools stay hidden and disabled until both `OMADA_READ_ONLY=false`
+Fifty-seven read-only tools are always registered;
+81 optional write tools stay hidden and disabled until both `OMADA_READ_ONLY=false`
 and `OMADA_WRITE_TOOLS` allowlist them explicitly. All site-scoped tools also accept
 an optional per-call `site` name or ID (strictly pinned when `OMADA_SITE_NAME`/
 `OMADA_SITE_ID` is set unless `OMADA_ALLOW_CROSS_SITE=true`). `list_clients` windowing
@@ -285,7 +285,7 @@ is bounded by `limit` (default 500, max 5000) and de-duplicated by MAC.
 
 ### Read-only tools (always available)
 
-Full generated parameter & safety reference across all 135 tools: [`docs/tools-reference.md`](docs/tools-reference.md).
+Full generated parameter & safety reference across all 138 tools: [`docs/tools-reference.md`](docs/tools-reference.md).
 
 | Tool | Arguments | Returns |
 |---|---|---|
@@ -306,6 +306,8 @@ Full generated parameter & safety reference across all 135 tools: [`docs/tools-r
 | `list_wlans` | — | SSID, band, VLAN, security, guest, steering/advanced flags, `hasPresharedKey` (key never returned) |
 | `get_ssid` | `ssid`, `wlanGroup?` | Detailed non-secret config for one SSID (decoded `bandSteering`, `loadBalance`, PMF, 802.11r, Wi-Fi calling, VLAN, schedule) |
 | `list_wlan_groups` | — | Wireless WLAN group IDs/names and member SSID summaries (secrets stripped) |
+| `list_ppsk_profiles` | — | PPSK profile summaries and bound SSIDs (passphrases omitted) |
+| `get_ppsk_profile` | `profile` | Masked PPSK profile entries (`name`, `vlan`, `mac`, `hasPsk`; passphrases omitted) |
 | `list_lan_networks` | — | Merged `setting/lan/networks` + `/interface` view (VLAN, subnet, DHCP `ipRangePool`, `leasetime`, `isolation`, `accessControlRule`) |
 | `list_port_profiles` | — | Switch port profiles (`setting/lan/profiles`) with native/tagged VLANs, PoE mode, and `prohibitModify` flag |
 | `list_dhcp_reservations` | `vlan?` | Offline/static DHCP reservations from `setting/service/dhcp` |
@@ -353,7 +355,7 @@ Every write tool defaults to `dryRun=true`. Pass its fresh `confirmToken` as `co
 |---|---|---|
 | Snapshot rollback | `rollback_from_snapshot` | Loads snapshot strictly inside `OMADA_SNAPSHOT_DIR`, previews drift on `dryRun=true`, and restores pre-mutation config on `dryRun=false` |
 | Switch ports & L2 features | `update_switch_port`, `cycle_poe_port`, `start_cable_test`, `upsert_port_profile`, `delete_port_profile`, `upsert_switch_lag`, `delete_switch_lag`, `update_switch_global_features`, `set_switch_port_mirror`, `upsert_poe_schedule`, `bind_poe_schedule`, `delete_poe_schedule` | Port enable/PoE mode/profile updates, static/LACP LAG CRUD, STP/RSTP/MSTP & loopback/jumbo L2 config, port mirroring, PoE power-saving schedules & port bindings, custom port profile CRUD, PoE power cycling, and switch TDR cable diagnostics (`start_cable_test`); refuses built-in profile deletion or stranding uplink, controller-hosting, or LAG member ports unless `allowUplinkMutation=true` |
-| AP radios, RF scan & WLAN groups | `update_ap_radio`, `start_rf_scan`, `survey_wifi`, `assign_ap_wlan_group`, `set_ap_ssid_overrides`, `set_wifi_radio_features`, `run_wlan_optimization`, `upsert_rate_limit_profile`, `delete_rate_limit_profile` | Preserves sibling band configs during `config/radios` PUT, pre-validates channel & width against `availableChannels`, surfaces per-band client disconnect impact before RF scans (`survey_wifi` can poll to completion), sets redacted per-AP SSID overrides, updates site Wi-Fi roaming/band-steering/ATF/mesh features, configures/triggers/cancels AI WLAN RF optimization, and manages site rate-limit profiles (`Default` protected & in-use checked) |
+| AP radios, RF scan & WLAN groups | `update_ap_radio`, `start_rf_scan`, `survey_wifi`, `assign_ap_wlan_group`, `set_ap_ssid_overrides`, `set_wifi_radio_features`, `run_wlan_optimization`, `upsert_rate_limit_profile`, `delete_rate_limit_profile`, `add_ppsk_entry` | Preserves sibling band configs during `config/radios` PUT/Open API PATCH, pre-validates channel & width against `availableChannels`, surfaces per-band client disconnect impact before RF scans (`survey_wifi` can poll to completion), sets redacted per-AP SSID overrides, updates site Wi-Fi roaming/band-steering/ATF/mesh features, configures/triggers/cancels AI WLAN RF optimization, manages site rate-limit profiles (`Default` protected & in-use checked), and additively appends masked PPSK profile entries (`POST setting/profiles/ppsk/{id}` with optional in-memory `copyPskFromSsid` and verify/auto-restore) |
 | Live client controls & fixed IP | `set_client_fixed_ip`, `release_client_fixed_ip`, `set_client_blocked`, `reconnect_client`, `update_client`, `set_client_lock_to_ap`, `set_client_rate_limit` | Full-object stripped client PATCH (`netId` preserved, 20 volatile keys stripped), Lock-to-AP (`clientLockToApSetting`), and rate limits |
 | Offline DHCP reservations | `upsert_dhcp_reservation`, `delete_dhcp_reservation` | Create/update/delete reservations in `setting/service/dhcp` with subnet & IP-overlap validation |
 | LAN & VLAN management | `create_lan_network`, `update_lan_network`, `delete_lan_network`, `set_vlan_dhcp_pools`, `set_vlan_isolation` | Two-endpoint LAN RMW, normalizes `lanNetworkIpv6Config` + `dhcpGuard`/`dhcpv6Guard`, uses `priDns`/`sndDns`, checks `ipRangePool`, refuses management/primary VLAN deletion |

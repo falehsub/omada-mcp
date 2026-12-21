@@ -213,6 +213,13 @@ ERROR_CATALOG: dict[int, dict[str, Any]] = {
             "destinationType=0 (network) selected on a LAN->WAN gateway ACL without lanToLan.",
         ],
     },
+    -33744: {
+        "title": "PPSK profile is referenced by an SSID",
+        "meaning": "The PPSK profile cannot be deleted while it is bound to one or more wireless SSIDs.",
+        "fix": "Detach the PPSK profile from every SSID referencing it before deleting the profile.",
+        "ambiguous": False,
+        "causes": ["DELETE setting/profiles/ppsk/{profileId} while still referenced by an SSID."],
+    },
     -33717: {
         "title": "Object is referenced elsewhere; delete refused",
         "meaning": ("Object is referenced elsewhere and cannot be deleted directly (for example, "
@@ -398,6 +405,11 @@ def _endpoint_context(code: int, endpoint: str | None, method: str | None) -> st
         return ("On /api/v2/login, this indicates invalid username/password (or temporary "
                 "lockout), not an expired session.")
     if code == -1600:
+        if "setting/profiles/ppsk" in ep and meth in ("PATCH", "PUT"):
+            return (f"On Omada 6.x Web API v2, {meth} setting/profiles/ppsk/{{id}} returns -1600; "
+                    "modifying a PPSK profile requires POST setting/profiles/ppsk/{id} with the "
+                    "full profile body (or Open API POST /openapi/v1/{omadacId}/sites/{siteId}/"
+                    "ppsk-profile/{id}/psks for single-entry adds).")
         if meth in ("POST", "PATCH", "PUT", "DELETE"):
             return (f"On {meth} {endpoint or ''}, -1600 usually means an unsupported path+method "
                     "pair or missing path segment (e.g. DELETE /groups/{type}/{groupId}); do not "

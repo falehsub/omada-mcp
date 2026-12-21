@@ -40,7 +40,7 @@ def run_checks(client):
     config = replace(client.config, read_only=True, write_tools=(), tool_categories=())
     server = Server(config, client=client)
     results = []
-    devices, clients, wlans = [], [], []
+    devices, clients, wlans, ppsk_profiles = [], [], [], []
     snapshot_baseline = None
     for tool in (tool for tool in TOOLS if tool.read_only):
         arguments = {}
@@ -63,6 +63,11 @@ def run_checks(client):
             arguments['ssid'] = ssid_rows[0]['id']
             if ssid_rows[0].get('wlanGroup'):
                 arguments['wlanGroup'] = ssid_rows[0]['wlanGroup']
+        elif tool.name == 'get_ppsk_profile':
+            if not ppsk_profiles:
+                results.append({'tool': tool.name, 'status': 'skip', 'reason': 'no matching live target'})
+                continue
+            arguments['profile'] = ppsk_profiles[0]['id']
         if 'mac' in tool.input_schema.get('required', []):
             targets = clients if tool.name in ('get_client', 'diagnose_client') else devices
             if tool.name in ('get_switch_ports', 'list_switch_lags', 'get_switch_global_features'):
@@ -98,6 +103,8 @@ def run_checks(client):
             clients = items
         elif tool.name == 'list_wlans':
             wlans = items
+        elif tool.name == 'list_ppsk_profiles':
+            ppsk_profiles = items
         elif tool.name == 'get_config_snapshot' and not failed:
             snapshot_baseline = structured
     return {
