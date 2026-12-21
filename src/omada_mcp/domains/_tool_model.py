@@ -103,6 +103,9 @@ _TOOL_CATEGORIES: dict[str, str] = {
     "set_ap_ssid_overrides": "wifi",
     "run_wlan_optimization": "wifi",
     "set_wifi_radio_features": "wifi",
+    "list_ppsk_profiles": "wifi",
+    "get_ppsk_profile": "wifi",
+    "add_ppsk_entry": "wifi",
     # routing
     "list_port_forwards": "routing",
     "list_static_routes": "routing",

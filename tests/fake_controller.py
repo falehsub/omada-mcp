@@ -203,6 +203,15 @@ class FakeController:
             return 200, json.dumps({"errorCode": 0, "result": {"data": self.dhcp_reservations, "totalRows": len(self.dhcp_reservations)}}).encode()
         if fragment.startswith(site_prefix + "/setting/firewall/acls"):
             return 200, json.dumps({"errorCode": 0, "result": {"aclDisable": True, "data": self.acls, "totalRows": len(self.acls)}}).encode()
+        if fragment.startswith(site_prefix + "/setting/profiles/ppsk/"):
+            return 200, json.dumps({"errorCode": 0, "result": {
+                "profileName": "Fake_PPSK",
+                "ppsk": [{"name": "Main", "psk": "synthetic-fake-ppsk-1", "vlan": 10}],
+            }}).encode()
+        if fragment.startswith(site_prefix + "/setting/profiles/ppsk"):
+            return 200, json.dumps({"errorCode": 0, "result": [
+                {"id": "ppsk-1", "profileName": "Fake_PPSK", "type": 0, "ssid": ["Corp"]},
+            ]}).encode()
         if fragment.startswith(site_prefix + "/setting/profiles/groups"):
             return 200, json.dumps({"errorCode": 0, "result": {"data": self.groups, "totalRows": len(self.groups)}}).encode()
         if fragment.startswith(site_prefix + "/setting/profiles/rateLimits"):

@@ -1,4 +1,23 @@
 {
+  "add_ppsk_entry": {
+    "readOnly": false,
+    "properties": [
+      "confirm",
+      "copyPskFromSsid",
+      "dryRun",
+      "entryName",
+      "mac",
+      "profile",
+      "psk",
+      "site",
+      "vlanId",
+      "wlanGroup"
+    ],
+    "required": [
+      "entryName",
+      "profile"
+    ]
+  },
   "assign_ap_wlan_group": {
     "properties": [
       "confirm",
@@ -587,6 +606,16 @@
     "readOnly": true,
     "required": []
   },
+  "get_ppsk_profile": {
+    "readOnly": true,
+    "properties": [
+      "profile",
+      "site"
+    ],
+    "required": [
+      "profile"
+    ]
+  },
   "get_rf_scan": {
     "properties": [
       "mac",
@@ -812,6 +841,13 @@
       "site"
     ],
     "readOnly": true,
+    "required": []
+  },
+  "list_ppsk_profiles": {
+    "readOnly": true,
+    "properties": [
+      "site"
+    ],
     "required": []
   },
   "list_qos_rules": {

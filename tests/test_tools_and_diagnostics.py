@@ -467,6 +467,8 @@ class V11FeatureTests(unittest.TestCase):
             ("list_backups", {}),
             ("list_hotspot_vouchers", {}),
             ("audit_all_sites", {}),
+            ("list_ppsk_profiles", {}),
+            ("get_ppsk_profile", {"profile": "ppsk-1"}),
         ]
         self.assertEqual({name for name, _ in calls}, set(descriptors))
         for name, args in calls:

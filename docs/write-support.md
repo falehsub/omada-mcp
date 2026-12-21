@@ -468,6 +468,13 @@ Section 1's invariants:
     and widths against `channelInfo` `availableChannels` before writing (`PATCH /openapi/v1/{omadacId}/sites/{siteId}/aps/{mac}/radio-config`
     when Open API is configured, otherwise Web API `PUT .../config/radios`), and verifies the change on read-back.
   - `assign_ap_wlan_group` updates `eaps/{mac}/config/wlans`.
+- **PPSK profiles (`list_ppsk_profiles`, `get_ppsk_profile`, `add_ppsk_entry`)**:
+  - Omada 6.4.0.53 Web API v2 contract (verified from served controller UI bundles):
+    - `GET sites/{siteId}/setting/profiles/ppsk` lists PPSK profile summaries (`id`, `profileName`, `type`, `ssid`, `expiration`, `rateLimit`).
+    - `GET sites/{siteId}/setting/profiles/ppsk/{ppskProfileId}` returns full profile detail including the `ppsk` entry array (`{name, psk, mac?, vlan?}`).
+    - **`POST sites/{siteId}/setting/profiles/ppsk/{ppskProfileId}`** modifies an existing PPSK profile with the full profile object (`profileName`, `ppsk`, plus preserved `type`, `rateLimit`, `expiration`). Sending `PATCH` or `PUT` to that path returns **`-1600 Unsupported request path.`**. (Web API v2 has no single-entry add endpoint; Open API v1 separately provides `POST /openapi/v1/{omadacId}/sites/{siteId}/ppsk-profile/{profileId}/psks`.)
+  - `list_ppsk_profiles` and `get_ppsk_profile` expose only whitelisted fields (`name`, `vlan`, `mac`, `hasPsk`) and never return passphrases.
+  - `add_ppsk_entry` is strictly additive (refuses duplicate entry names, duplicate MACs, or duplicate passphrases), supports `copyPskFromSsid` to read an SSID's WPA-PSK `securityKey` in memory only without passing plaintext passwords through MCP arguments or tool outputs, saves a `0600` secret-redacted pre-change snapshot to `OMADA_SNAPSHOT_DIR`, and verifies on read-back that `entryCount == before + 1` and all prior entries match byte-for-byte (attempting automatic `POST` restore from the pre-change in-memory payload on mismatch).
 - **Policy routes, local LAN DNS, Switch/EAP ACLs & client Wi-Fi controls**:
   - `upsert_policy_route` / `delete_policy_route` (`setting/routing/policy`, guarded when no gateway exists).
   - `upsert_lan_dns_rule` / `delete_lan_dns_rule` (`setting/dns/local`, degrading cleanly on older firmware).

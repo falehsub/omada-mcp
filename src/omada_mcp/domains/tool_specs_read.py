@@ -87,6 +87,12 @@ from .networks_read import (
     _list_sites,
     _list_vpn_tunnels,
 )
+from .ppsk import (
+    _PPSK_PROFILE_DETAIL_SCHEMA,
+    _PPSK_PROFILE_SUMMARY_SCHEMA,
+    _get_ppsk_profile,
+    _list_ppsk_profiles,
+)
 from .routing_dns_read import (
     _PORT_FORWARD_SCHEMA,
     _STATIC_ROUTE_SCHEMA,
@@ -953,5 +959,33 @@ READ_TOOLS: list[Tool] = [
         output_schema=_FLEET_AUDIT_SCHEMA,
         handler=_audit_all_sites,
         site_scoped=False,
+    ),
+    Tool(
+        name="list_ppsk_profiles",
+        title="List PPSK profiles (masked)",
+        description=(
+            "List PPSK (Private Pre-Shared Key) profiles on the site with bound SSIDs and metadata; "
+            "passphrases are never exposed."
+        ),
+        input_schema=_EMPTY,
+        output_schema=_list_output_schema(_PPSK_PROFILE_SUMMARY_SCHEMA),
+        handler=_list_ppsk_profiles,
+    ),
+    Tool(
+        name="get_ppsk_profile",
+        title="Get PPSK profile entries (masked)",
+        description=(
+            "Read one PPSK profile and its entries (name, vlan, mac, hasPsk) by ID or exact profileName; "
+            "passphrases are never exposed."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "profile": {"type": "string", "description": "PPSK profile ID or exact profileName"},
+            },
+            "required": ["profile"],
+        },
+        output_schema=_PPSK_PROFILE_DETAIL_SCHEMA,
+        handler=_get_ppsk_profile,
     ),
 ]

@@ -384,6 +384,22 @@ class MockController:
         self.lan_dns_rules: list[dict[str, Any]] = copy.deepcopy(tw_fx["lan_dns"].get("data", []))
         self.switch_acls: list[dict[str, Any]] = copy.deepcopy(tw_fx["acls_switch"].get("data", []))
         self.eap_acls: list[dict[str, Any]] = copy.deepcopy(tw_fx["acls_eap"].get("data", []))
+        self.ppsk_corrupt_next_post = False
+        self.ppsk_profiles: list[dict[str, Any]] = [
+            {
+                "id": "ppsk-prof-1",
+                "profileName": "Lab_PPSK",
+                "type": 0,
+                "ssid": ["Lab-PPSK"],
+                "expiration": {"type": 0},
+                "rateLimit": {"rateLimitId": "rl-default"},
+                "ppsk": [
+                    {"name": "Main", "psk": "synthetic-ppsk-main-secret-1", "vlan": 10},
+                    {"name": "Staff", "psk": "synthetic-ppsk-staff-secret-2", "vlan": 40},
+                    {"name": "Guest", "psk": "synthetic-ppsk-guest-secret-3", "vlan": 50},
+                ],
+            }
+        ]
         self.rate_limit_profiles: list[dict[str, Any]] = [
             {
                 "id": "rl-prof-1",
@@ -1682,6 +1698,60 @@ class MockController:
                 self.port_profiles.pop(idx)
                 return self._ok({})
             return self._err(-1600, "Method not supported.")
+
+        m_ppsk_list = re.fullmatch(r"sites/([^/]+)/setting/profiles/ppsk", ep)
+        if m_ppsk_list:
+            if method == "GET":
+                summaries = [
+                    {k: copy.deepcopy(v) for k, v in p.items() if k != "ppsk"}
+                    for p in self.ppsk_profiles
+                ]
+                return self._ok(summaries)
+            if method == "POST":
+                if not isinstance(body, Mapping) or not body.get("profileName"):
+                    return self._err(-1001, "PPSK profileName required.")
+                new_id = self._next_id("ppsk-new")
+                created = copy.deepcopy(dict(body))
+                created["id"] = new_id
+                created.setdefault("ssid", [])
+                self.ppsk_profiles.append(created)
+                return self._ok({"id": new_id})
+            return self._err(-1600, "Unsupported request path.")
+
+        m_ppsk_id = re.fullmatch(r"sites/([^/]+)/setting/profiles/ppsk/([^/]+)", ep)
+        if m_ppsk_id:
+            pid = m_ppsk_id.group(2)
+            idx = next((i for i, p in enumerate(self.ppsk_profiles) if str(p.get("id")) == pid), None)
+            if idx is None:
+                return self._err(-1600, "PPSK profile not found.")
+            if method == "GET":
+                cur = self.ppsk_profiles[idx]
+                return self._ok({
+                    "profileName": cur["profileName"],
+                    "ppsk": copy.deepcopy(cur.get("ppsk", [])),
+                })
+            if method == "POST":
+                if not isinstance(body, Mapping) or not body.get("profileName") or not isinstance(body.get("ppsk"), list):
+                    return self._err(-1001, "Invalid PPSK profile body.")
+                entries = copy.deepcopy(body["ppsk"])
+                if self.ppsk_corrupt_next_post:
+                    self.ppsk_corrupt_next_post = False
+                    entries = entries[:-1]  # simulate silent drop to test verification/restore
+                updated = copy.deepcopy(self.ppsk_profiles[idx])
+                updated["profileName"] = str(body["profileName"])
+                updated["ppsk"] = entries
+                for k in ("type", "rateLimit", "expiration", "resource"):
+                    if k in body:
+                        updated[k] = copy.deepcopy(body[k])
+                self.ppsk_profiles[idx] = updated
+                return self._ok({})
+            if method == "DELETE":
+                if self.ppsk_profiles[idx].get("ssid"):
+                    return self._err(-33744, "PPSK profile is referenced by SSIDs.")
+                self.ppsk_profiles.pop(idx)
+                return self._ok({})
+            # Omada 6.4.0.53 rejects PATCH/PUT on setting/profiles/ppsk/{id} with -1600.
+            return self._err(-1600, "Unsupported request path.")
 
         m_rate_limits = re.fullmatch(r"sites/([^/]+)/setting/profiles/rateLimits", ep)
         if m_rate_limits:
